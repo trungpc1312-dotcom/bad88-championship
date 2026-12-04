@@ -1,10 +1,10 @@
 // Color themes. Each maps to the CSS variables in css/style.css.
-// gold = primary color, orange = accent, ivory = main text, cream = soft text.
+// First theme is the default. gold = primary color, orange = accent, ivory = main text, cream = soft text.
 export const THEMES = [
-  { id: 'dem-vang', name: 'Đêm Vàng', note: 'Theo deck giải', scheme: 'dark',
-    bg: '#17130B', surface: '#221C12', surface2: '#2E2618', line: '#3E3424', gold: '#F5B700', goldDeep: '#C49304', goldDark: '#8A6410', orange: '#FF6B1A', ivory: '#FFFDF7', cream: '#FFF4D6', muted: '#A69C86', muted2: '#5A5346', onGold: '#17130B' },
   { id: 'kem-sang', name: 'Kem Sáng', note: 'Bản sáng của deck', scheme: 'light',
     bg: '#FFF4D6', surface: '#FFFDF7', surface2: '#F6E7BE', line: '#E8D7A8', gold: '#A87A00', goldDeep: '#8A6410', goldDark: '#E0B84A', orange: '#E2560A', ivory: '#17130B', cream: '#3A3020', muted: '#7A6E57', muted2: '#CBC3AB', onGold: '#FFFDF7' },
+  { id: 'dem-vang', name: 'Đêm Vàng', note: 'Theo deck giải', scheme: 'dark',
+    bg: '#17130B', surface: '#221C12', surface2: '#2E2618', line: '#3E3424', gold: '#F5B700', goldDeep: '#C49304', goldDark: '#8A6410', orange: '#FF6B1A', ivory: '#FFFDF7', cream: '#FFF4D6', muted: '#A69C86', muted2: '#5A5346', onGold: '#17130B' },
   { id: 'san-co', name: 'Sân Cỏ', note: 'Xanh sân, chanh neon', scheme: 'dark',
     bg: '#0C1F16', surface: '#132E21', surface2: '#1B3D2C', line: '#285039', gold: '#C6F432', goldDeep: '#A3CC1F', goldDark: '#5E7A12', orange: '#FFFFFF', ivory: '#F2FFF4', cream: '#D3EAD9', muted: '#8DAE98', muted2: '#3F5E4A', onGold: '#0C1F16' },
   { id: 'navy', name: 'Navy Thể Thao', note: 'Xanh navy, vàng nắng', scheme: 'dark',

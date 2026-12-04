@@ -1,22 +1,23 @@
 :root {
-  --bg: #17130B;
-  --surface: #221C12;
-  --surface-2: #2E2618;
-  --line: #3E3424;
-  --gold: #F5B700;
-  --gold-deep: #C49304;
-  --gold-dark: #8A6410;
-  --orange: #FF6B1A;
+  /* Default theme: Kem Sáng (js/themes.js applies the chosen theme on load) */
+  --bg: #FFF4D6;
+  --surface: #FFFDF7;
+  --surface-2: #F6E7BE;
+  --line: #E8D7A8;
+  --gold: #A87A00;
+  --gold-deep: #8A6410;
+  --gold-dark: #E0B84A;
+  --orange: #E2560A;
   --rust: #A84A06;
-  --cream: #FFF4D6;
-  --ivory: #FFFDF7;
-  --muted: #A69C86;
-  --muted-2: #5A5346;
-  --win: #F5B700;
-  --on-gold: #17130B;
+  --cream: #3A3020;
+  --ivory: #17130B;
+  --muted: #7A6E57;
+  --muted-2: #CBC3AB;
+  --win: #A87A00;
+  --on-gold: #FFFDF7;
   --radius: 16px;
   --nav-h: 68px;
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
