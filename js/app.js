@@ -779,7 +779,13 @@ applyTheme(new URLSearchParams(location.search).get('theme') || lsGet('bad88-the
   store.subscribeLog((l) => { logs = l; if ($('#sheet').hidden && ui.tab === 'home') render(); });
   render();
   setInterval(() => { if (ui.tab === 'home' && $('#sheet').hidden) render(); }, 60000);
+  const hadController = !!navigator.serviceWorker?.controller;
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
+      // When a new version takes over, reload once so the new code runs.
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && hadController) { reloaded = true; location.reload(); } });
+    }).catch(() => {});
   }
 })();

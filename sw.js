@@ -1,6 +1,6 @@
 // App shell: network-first so updates show up; falls back to cache offline.
 // Firebase SDK and fonts (other hosts): cache-first, they never change per version.
-const CACHE = 'bad88-v6';
+const CACHE = 'bad88-v7';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/seed.js', 'js/themes.js', 'js/firebase-config.js', 'manifest.webmanifest', 'icons/logo-mask.png', 'icons/favicon.png', 'icons/icon-192.png'];
 const CDN = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -20,7 +20,8 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then((r) => {
+  // no-cache: always ask GitHub whether files changed, so a new version shows on the next open.
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((r) => {
     const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
