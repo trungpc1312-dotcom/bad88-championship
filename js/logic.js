@@ -1,0 +1,154 @@
+// Pure tournament logic: no DOM, no storage. Shared by the app and tests.
+
+export const GROUPS = ['A', 'B', 'C', 'D'];
+
+// Quarter-final pairings from the deck: TK1 A1-B2, TK2 C1-D2, TK3 B1-A2, TK4 D1-C2.
+export const QUARTERS = [
+  { id: 'QF1', label: 'Tứ kết 1', a: ['A', 1], b: ['B', 2] },
+  { id: 'QF2', label: 'Tứ kết 2', a: ['C', 1], b: ['D', 2] },
+  { id: 'QF3', label: 'Tứ kết 3', a: ['B', 1], b: ['A', 2] },
+  { id: 'QF4', label: 'Tứ kết 4', a: ['D', 1], b: ['C', 2] },
+];
+
+export function matchKey(t1, t2) {
+  return t1 < t2 ? `${t1}_${t2}` : `${t2}_${t1}`;
+}
+
+// Score stored as {s1, s2} where s1 belongs to the smaller team id in the key.
+export function scoreFor(scores, a, b) {
+  const sc = scores?.[matchKey(a, b)];
+  if (!sc || sc.s1 == null || sc.s2 == null) return null;
+  return a < b ? { a: sc.s1, b: sc.s2, at: sc.at, by: sc.by } : { a: sc.s2, b: sc.s1, at: sc.at, by: sc.by };
+}
+
+export function shortName(fullName) {
+  const clean = String(fullName || '').replace(/\(.*?\)/g, '').trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  return parts.slice(-2).join(' ') || clean;
+}
+
+export function teamLabel(state, teamId) {
+  const t = state.teams?.[teamId];
+  if (!t) return '?';
+  const n = (pid) => {
+    const p = state.players?.[pid];
+    return p ? (p.short || shortName(p.name)) : '?';
+  };
+  return `${n(t.p1)} – ${n(t.p2)}`;
+}
+
+export function teamsInGroup(state, g) {
+  return Object.entries(state.teams || {})
+    .filter(([, t]) => t.group === g)
+    .sort((x, y) => (x[1].order ?? 0) - (y[1].order ?? 0) || (x[0] < y[0] ? -1 : 1))
+    .map(([id]) => id);
+}
+
+// Round-robin order (circle method) so consecutive matches rarely share a team.
+export function roundRobin(teamIds) {
+  const ids = [...teamIds];
+  if (ids.length < 2) return [];
+  if (ids.length % 2) ids.push(null);
+  const n = ids.length;
+  const out = [];
+  for (let r = 0; r < n - 1; r++) {
+    for (let i = 0; i < n / 2; i++) {
+      const a = ids[i];
+      const b = ids[n - 1 - i];
+      if (a && b) out.push([a, b]);
+    }
+    ids.splice(1, 0, ids.pop());
+  }
+  return out;
+}
+
+export function groupMatches(state, g) {
+  return roundRobin(teamsInGroup(state, g)).map(([a, b], i) => ({
+    no: i + 1,
+    group: g,
+    a,
+    b,
+    key: matchKey(a, b),
+    score: scoreFor(state.scores, a, b),
+  }));
+}
+
+// Ranking: win = 1 point. Ties: head-to-head among the tied teams, then point
+// difference, then points scored. Manual order (state.rankOverride[g]) wins.
+export function standings(state, g) {
+  const ids = teamsInGroup(state, g);
+  const rows = Object.fromEntries(
+    ids.map((id) => [id, { id, played: 0, won: 0, lost: 0, pf: 0, pa: 0, pts: 0 }])
+  );
+  for (const m of groupMatches(state, g)) {
+    if (!m.score) continue;
+    const A = rows[m.a];
+    const B = rows[m.b];
+    A.played++; B.played++;
+    A.pf += m.score.a; A.pa += m.score.b;
+    B.pf += m.score.b; B.pa += m.score.a;
+    if (m.score.a > m.score.b) { A.won++; A.pts++; B.lost++; } else { B.won++; B.pts++; A.lost++; }
+  }
+  const list = Object.values(rows);
+  list.forEach((r) => (r.diff = r.pf - r.pa));
+
+  const byPts = {};
+  list.forEach((r) => (byPts[r.pts] ??= []).push(r));
+  const sorted = [];
+  Object.keys(byPts).map(Number).sort((a, b) => b - a).forEach((p) => {
+    const tied = byPts[p];
+    if (tied.length > 1) {
+      const set = new Set(tied.map((r) => r.id));
+      tied.forEach((r) => {
+        r.h2h = 0;
+        for (const o of set) {
+          if (o === r.id) continue;
+          const sc = scoreFor(state.scores, r.id, o);
+          if (sc && sc.a > sc.b) r.h2h++;
+        }
+      });
+    } else tied[0].h2h = 0;
+    tied.sort((x, y) => y.h2h - x.h2h || y.diff - x.diff || y.pf - x.pf || (x.id < y.id ? -1 : 1));
+    sorted.push(...tied);
+  });
+
+  const manual = state.rankOverride?.[g];
+  if (Array.isArray(manual) && manual.length === sorted.length && manual.every((id) => rows[id])) {
+    const order = manual.map((id) => sorted.find((r) => r.id === id));
+    order.forEach((r, i) => (r.rank = i + 1));
+    return { rows: order, manual: true, done: isGroupDone(state, g) };
+  }
+  sorted.forEach((r, i) => (r.rank = i + 1));
+  return { rows: sorted, manual: false, done: isGroupDone(state, g) };
+}
+
+export function isGroupDone(state, g) {
+  const ms = groupMatches(state, g);
+  return ms.length > 0 && ms.every((m) => m.score);
+}
+
+export function groupProgress(state) {
+  let total = 0;
+  let done = 0;
+  for (const g of GROUPS) {
+    const ms = groupMatches(state, g);
+    total += ms.length;
+    done += ms.filter((m) => m.score).length;
+  }
+  return { total, done };
+}
+
+// Who goes to each quarter-final slot, from the current standings.
+export function qualifier(state, g, place) {
+  const st = standings(state, g);
+  const row = st.rows[place - 1];
+  return { teamId: row?.id || null, final: st.done };
+}
+
+export function validateScore(a, b) {
+  if (!Number.isInteger(a) || !Number.isInteger(b)) return 'Nhập đủ điểm hai đội.';
+  if (a < 0 || b < 0 || a > 30 || b > 30) return 'Điểm phải từ 0 đến 30.';
+  if (a === b) return 'Hai đội không thể bằng điểm.';
+  if (Math.max(a, b) < 21) return 'Đội thắng phải đạt ít nhất 21 điểm.';
+  return null;
+}
