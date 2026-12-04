@@ -574,6 +574,34 @@ function historySheet() {
   });
 }
 
+function settingsSheet() {
+  const cur = lsGet('bad88-theme', THEMES[0].id);
+  openSheet(`
+    <h3>Cài đặt</h3>
+    <div class="sub">Chỉ áp dụng trên điện thoại của bạn.</div>
+    <h2 style="margin-top:8px">Giao diện</h2>
+    <div class="theme-grid">
+      ${THEMES.map((t) => `
+        <button class="theme-opt ${t.id === cur ? 'on' : ''}" data-theme-id="${t.id}" style="background:${t.bg};border-color:${t.id === cur ? t.gold : t.line}">
+          <span class="sw"><i style="background:${t.gold}"></i><i style="background:${t.orange}"></i><i style="background:${t.surface2}"></i></span>
+          <b style="color:${t.ivory}">${esc(t.name)}</b>
+          <small style="color:${t.muted}">${esc(t.note)}</small>
+          ${t.id === cur ? `<span class="tick" style="background:${t.gold};color:${t.onGold}">✓</span>` : ''}
+        </button>`).join('')}
+    </div>
+    <h2>Của bạn</h2>
+    <label class="field"><span>Tên (ghi vào lịch sử khi nhập điểm)</span><input id="set-name" value="${esc(myName())}" placeholder="Ví dụ: Trung"></label>
+    <button class="btn block" data-close>Xong</button>`, (p) => {
+    p.querySelectorAll('[data-theme-id]').forEach((btn) => btn.onclick = (e) => {
+      e.stopPropagation();
+      lsSet('bad88-theme', btn.dataset.themeId);
+      applyTheme(btn.dataset.themeId);
+      settingsSheet();
+    });
+    $('#set-name', p).onchange = (e) => { lsSet('bad88-name', e.target.value.trim()); toast('Đã lưu tên'); };
+  });
+}
+
 function confirmSheet(msg, onYes) {
   openSheet(`<h3>Xác nhận</h3><div class="sub" style="font-size:15px;color:var(--cream)">${esc(msg)}</div>
     <div class="stack"><button class="btn danger block" id="yes">Đồng ý</button><button class="btn block" data-close>Hủy</button></div>`, (p) => {
@@ -592,6 +620,7 @@ document.addEventListener('click', (e) => {
   if (el.dataset.ko) return koSheet(el.dataset.ko);
   if (el.dataset.rank) return rankSheet(el.dataset.rank);
   if (el.dataset.history !== undefined) return historySheet();
+  if (el.dataset.settings !== undefined) return settingsSheet();
   if (el.dataset.editTeam) return teamSheet(el.dataset.editTeam);
   if (el.dataset.addTeam !== undefined) return teamSheet(null);
   if (el.dataset.player) return playerSheet(el.dataset.player);
