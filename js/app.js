@@ -5,6 +5,7 @@ import {
 } from './logic.js';
 import { createStore, DELETE } from './store.js';
 import { seedState, testTeams } from './seed.js';
+import { THEMES, applyTheme } from './themes.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -506,7 +507,7 @@ function rankSheet(g) {
   const draw = (p) => {
     $('#rl', p).innerHTML = order.map((id, i) => `
       <div class="team-row">
-        <span class="rank" style="${i < 2 ? 'background:var(--gold);color:var(--bg)' : ''}">${i + 1}</span>
+        <span class="rank" style="${i < 2 ? 'background:var(--gold);color:var(--on-gold)' : ''}">${i + 1}</span>
         <div class="names"><b>${esc(teamLabel(state, id))}</b></div>
         <button class="icon-btn" data-mv="${i}|-1" ${i === 0 ? 'disabled style="opacity:.3"' : ''} aria-label="Lên">▲</button>
         <button class="icon-btn" data-mv="${i}|1" ${i === order.length - 1 ? 'disabled style="opacity:.3"' : ''} aria-label="Xuống">▼</button>
@@ -615,6 +616,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
 // ---------- start ----------
+applyTheme(new URLSearchParams(location.search).get('theme') || lsGet('bad88-theme', THEMES[0].id));
 (async () => {
   store = await createStore();
   const mode = $('#mode');
