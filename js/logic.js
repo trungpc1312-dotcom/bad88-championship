@@ -24,6 +24,7 @@ export function scoreFor(scores, a, b) {
 export function shortName(fullName) {
   const clean = String(fullName || '').replace(/\(.*?\)/g, '').trim();
   const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2 && /^thị$/i.test(parts.at(-2))) return parts.at(-1);
   return parts.slice(-2).join(' ') || clean;
 }
 
@@ -151,4 +152,48 @@ export function validateScore(a, b) {
   if (a === b) return 'Hai đội không thể bằng điểm.';
   if (Math.max(a, b) < 21) return 'Đội thắng phải đạt ít nhất 21 điểm.';
   return null;
+}
+
+// ---------- Knockout ----------
+export const KO = [
+  ...QUARTERS.map((q) => ({ ...q, round: 'QF' })),
+  { id: 'SF1', label: 'Bán kết 1', a: ['W', 'QF1'], b: ['W', 'QF2'], round: 'SF' },
+  { id: 'SF2', label: 'Bán kết 2', a: ['W', 'QF3'], b: ['W', 'QF4'], round: 'SF' },
+  { id: 'F', label: 'Chung kết', a: ['W', 'SF1'], b: ['W', 'SF2'], round: 'F' },
+];
+
+export function sourceLabel(src) {
+  const [k, v] = src;
+  if (k === 'W') return `Thắng ${v.replace('QF', 'TK').replace('SF', 'BK')}`;
+  return `${v === 1 ? 'Nhất' : 'Nhì'} ${k}`;
+}
+
+// Resolve every knockout match: teams (manual pick > automatic), score, winner.
+export function resolveKO(state) {
+  const out = {};
+  const ko = state.ko || {};
+  const pick = (src) => {
+    const [k, v] = src;
+    if (k === 'W') {
+      const m = out[v];
+      return { teamId: m?.winner || null, final: !!m?.winner };
+    }
+    return qualifier(state, k, v);
+  };
+  for (const m of KO) {
+    const rec = ko[m.id] || {};
+    const A = rec.a ? { teamId: rec.a, final: true, manual: true } : pick(m.a);
+    const B = rec.b ? { teamId: rec.b, final: true, manual: true } : pick(m.b);
+    const sc = rec.score && rec.score.a != null ? rec.score : null;
+    let winner = null;
+    if (sc && A.teamId && B.teamId) winner = sc.a > sc.b ? A.teamId : B.teamId;
+    out[m.id] = { ...m, A, B, score: sc, winner };
+  }
+  return out;
+}
+
+export function champion(state) {
+  const f = resolveKO(state).F;
+  if (!f.winner) return null;
+  return { winner: f.winner, runnerUp: f.winner === f.A.teamId ? f.B.teamId : f.A.teamId };
 }

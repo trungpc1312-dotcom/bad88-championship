@@ -1,6 +1,7 @@
 import {
   GROUPS, QUARTERS, matchKey, scoreFor, teamLabel, teamsInGroup, groupMatches,
-  standings, groupProgress, qualifier, validateScore, shortName,
+  standings, groupProgress, validateScore, shortName,
+  KO, resolveKO, champion, sourceLabel,
 } from './logic.js';
 import { createStore, DELETE } from './store.js';
 import { seedState, testTeams } from './seed.js';
@@ -12,10 +13,13 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore 
 
 let store;
 let state = seedState();
+let logs = [];
 let ui = {
   tab: lsGet('bad88-tab', 'home'),
   group: lsGet('bad88-group', 'A'),
 };
+
+const MAP_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Sân cầu lông T-SMASH, Đường Số 8, Thủ Đức, TP. Hồ Chí Minh');
 
 const ICON = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
@@ -71,6 +75,10 @@ function viewHome() {
     const m = groupMatches(state, g).find((x) => !x.score);
     if (m) next.push(m);
   }
+  const ko = resolveKO(state);
+  const koReady = KO.filter((m) => !ko[m.id].score && ko[m.id].A.teamId && ko[m.id].B.teamId && ko[m.id].A.final && ko[m.id].B.final);
+  const koDone = KO.filter((m) => ko[m.id].score).map((m) => ko[m.id]).sort((a, b) => (b.score.at || 0) - (a.score.at || 0));
+  const champ = champion(state);
 
   const teamCount = Object.keys(state.teams || {}).length;
 
@@ -84,8 +92,23 @@ function viewHome() {
         <div class="fact"><b>${esc(info.start)}</b><span>Thứ Bảy 19.12.2026</span></div>
         <div class="fact"><b>Đôi hỗn hợp</b><span>${esc(info.venue)}</span></div>
       </div>
-      ${cd ? `<div class="countdown">${cd}</div>` : ''}
+      <a class="map-link" href="${esc(info.mapUrl || MAP_URL)}" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        <span><b>Sân cầu lông T-SMASH</b><small>Đường Số 8, Thủ Đức · Mở Google Maps</small></span>
+      </a>
+      ${cd && !champ ? `<div class="countdown">${cd}</div>` : ''}
     </section>
+
+    ${champ ? `
+    <section class="card champ">
+      <div class="trophy">🏆</div>
+      <div class="eyebrow">Nhà vô địch 2026</div>
+      <div class="champ-name">${esc(teamLabel(state, champ.winner))}</div>
+      <div class="small muted">1.000.000đ + HCV</div>
+      <div class="runner">Á quân: <b>${esc(teamLabel(state, champ.runnerUp))}</b> · 700.000đ</div>
+    </section>` : ''}
+
+    ${koReady.length ? `<h2>Vòng loại trực tiếp</h2>${koReady.map((m) => koCard(ko[m.id])).join('')}` : ''}
 
     <h2>Vòng bảng</h2>
     <div class="card">
@@ -100,12 +123,38 @@ function viewHome() {
 
     <h2>Kết quả mới nhất</h2>
     <div class="card">
+      ${koDone.slice(0, 3).map((m) => `
+        <div class="recent">
+          <span><span class="tag orange">${esc(m.label)}</span> ${esc(teamLabel(state, m.A.teamId))} <span class="muted">vs</span> ${esc(teamLabel(state, m.B.teamId))}</span>
+          <b>${m.score.a}–${m.score.b}</b>
+        </div>`).join('')}
       ${recent.length ? recent.slice(0, 6).map((m) => `
         <div class="recent">
           <span><span class="tag gold">${m.group}</span> ${esc(teamLabel(state, m.a))} <span class="muted">vs</span> ${esc(teamLabel(state, m.b))}</span>
           <b>${m.score.a}–${m.score.b}</b>
-        </div>`).join('') : `<div class="empty">${ICON.shuttle}<div>Chưa có trận nào kết thúc</div></div>`}
-    </div>`;
+        </div>`).join('') : (koDone.length ? '' : `<div class="empty">${ICON.shuttle}<div>Chưa có trận nào kết thúc</div></div>`)}
+    </div>
+    <button class="btn block" style="margin-top:14px" data-history>Lịch sử thay đổi${logs.length ? ` (${logs.length})` : ''}</button>`;
+}
+
+function koCard(m) {
+  const s = m.score;
+  const a = m.A.teamId;
+  const b = m.B.teamId;
+  const name = (side, src) => side.teamId
+    ? `${esc(teamLabel(state, side.teamId))}${!side.final ? ' <span class="tag orange">tạm</span>' : ''}${side.manual ? ' <span class="tag">sửa tay</span>' : ''}`
+    : `<span class="muted">${sourceLabel(src)}</span>`;
+  const aw = s && m.winner === a;
+  const bw = s && m.winner === b;
+  return `
+    <button class="match ko ${s ? 'done' : ''} ${m.round === 'F' ? 'final' : ''}" data-ko="${m.id}">
+      <span class="side ${s ? (aw ? 'win' : 'lose') : ''}">${name(m.A, m.a)}</span>
+      <span class="mid">
+        <span class="no">${esc(m.label)}</span>
+        ${s ? `<span class="score">${s.a}–${s.b}</span>` : (a && b ? '<span class="enter">Nhập điểm</span>' : '<span class="no">Chờ</span>')}
+      </span>
+      <span class="side r ${s ? (bw ? 'win' : 'lose') : ''}">${name(m.B, m.b)}</span>
+    </button>`;
 }
 
 function matchCard(m) {
@@ -156,28 +205,60 @@ function viewGroups() {
         </tbody>
       </table>
       <div class="legend"><span class="rank"></span> Nhất, Nhì vào tứ kết · Bằng điểm xét đối đầu, rồi hiệu số</div>
+      ${st.manual ? '<div class="small" style="color:var(--orange);margin-top:6px">Thứ hạng đang được sửa tay.</div>' : ''}
+      <button class="btn block" style="margin-top:12px;padding:10px" data-rank="${g}">Sửa thứ hạng</button>
     </div>
     <h2>Các trận bảng ${g} (${ms.filter((m) => m.score).length}/${ms.length})</h2>
     ${ms.map(matchCard).join('')}`;
 }
 
-function viewBracket() {
-  const slot = (g, p) => {
-    const q = qualifier(state, g, p);
-    return `<div class="slot"><span class="seed">${p === 1 ? 'Nhất' : 'Nhì'} ${g}</span>
-      <span class="name">${q.teamId ? esc(teamLabel(state, q.teamId)) : '<span class="muted">Chờ vòng bảng</span>'}
-      ${q.teamId && !q.final ? ' <span class="tag orange">tạm</span>' : ''}</span></div>`;
+function bracketCard(m) {
+  const s = m.score;
+  const line = (side, src, val) => {
+    const won = s && m.winner && m.winner === side.teamId;
+    const name = side.teamId
+      ? `<span class="nm ${!side.final ? 'tmp' : ''}">${esc(teamLabel(state, side.teamId))}</span>`
+      : `<span class="nm src">${sourceLabel(src).replace(/^(Nhất|Nhì) /, '$1 bảng ')}</span>`;
+    return `<div class="bt ${s ? (won ? 'win' : 'lose') : ''}">${name}${s ? `<b>${val}</b>` : ''}</div>`;
   };
+  return `<button class="bcard ${m.round === 'F' ? 'final' : ''}" data-ko="${m.id}">
+    <div class="bl">${esc(m.label)}</div>
+    ${line(m.A, m.a, s?.a)}${line(m.B, m.b, s?.b)}
+  </button>`;
+}
+
+function viewBracket() {
+  const ko = resolveKO(state);
+  const champ = champion(state);
+  const c = (id) => bracketCard(ko[id]);
   return `
-    <div class="banner">Nhánh đấu tự điền đội theo bảng xếp hạng. Nhập điểm tứ kết, bán kết, chung kết sẽ có ở giai đoạn 2.</div>
-    <h2>Tứ kết</h2>
-    ${QUARTERS.map((q) => `<div class="card"><div class="small muted" style="margin-bottom:4px">${q.label}</div>${slot(...q.a)}${slot(...q.b)}</div>`).join('')}
-    <h2>Bán kết</h2>
-    <div class="card"><div class="slot"><span class="seed">Bán kết 1</span><span class="name muted">Thắng TK1 – Thắng TK2</span></div>
-    <div class="slot"><span class="seed">Bán kết 2</span><span class="name muted">Thắng TK3 – Thắng TK4</span></div></div>
-    <h2>Chung kết</h2>
-    <div class="card"><div class="slot"><span class="seed">Chung kết</span><span class="name muted">Thắng BK1 – Thắng BK2</span></div>
-    <div class="small muted" style="margin-top:8px">Vô địch 1.000.000đ + HCV · Á quân 700.000đ</div></div>`;
+    <h2>Sơ đồ nhánh đấu</h2>
+    <div class="bk-scroll" id="bk-scroll"><div class="bk">
+      <div class="bcol qf">${c('QF1')}${c('QF2')}</div>
+      <div class="conn l"><i></i></div>
+      <div class="bcol">${c('SF1')}</div>
+      <div class="hl"></div>
+      <div class="bcol fcol">
+        <div class="fwrap">
+          <div class="trophy">🏆</div>
+          ${c('F')}
+          <div class="champ-cap">Nhà vô địch 2026</div>
+          <div class="champ-who">${champ ? esc(teamLabel(state, champ.winner)) : ''}</div>
+        </div>
+      </div>
+      <div class="hl"></div>
+      <div class="bcol">${c('SF2')}</div>
+      <div class="conn r"><i></i></div>
+      <div class="bcol qf">${c('QF3')}${c('QF4')}</div>
+    </div></div>
+    <div class="bk-hint">Vuốt ngang để xem cả sơ đồ</div>
+    <div class="card small muted" style="margin-top:12px">
+      Chạm vào một trận để nhập điểm hoặc đổi đội. Tên in nghiêng là tạm tính vì vòng bảng chưa xong.
+      Nhất và Nhì cùng bảng ở hai nhánh khác nhau, chỉ có thể gặp lại ở Chung kết.
+    </div>
+    ${champ ? `<div class="card champ"><div class="trophy">🏆</div><div class="eyebrow">Nhà vô địch 2026</div>
+      <div class="champ-name">${esc(teamLabel(state, champ.winner))}</div><div class="small muted">1.000.000đ + HCV</div>
+      <div class="runner">Á quân: <b>${esc(teamLabel(state, champ.runnerUp))}</b> · 700.000đ</div></div>` : ''}`;
 }
 
 function viewTeams() {
@@ -219,6 +300,7 @@ function viewTeams() {
     <div class="card stack">
       <label class="field"><span>Tên của bạn (ghi vào lịch sử khi nhập điểm)</span>
         <input id="my-name" value="${esc(myName())}" placeholder="Ví dụ: Trung"></label>
+      <button class="btn block" data-history>Lịch sử thay đổi</button>
       <button class="btn block" data-test-data>Tạo dữ liệu thử (bốc thăm ngẫu nhiên)</button>
       <button class="btn danger block" data-reset>Xóa toàn bộ đội và điểm</button>
     </div>`;
@@ -229,6 +311,7 @@ function render() {
   const v = { home: viewHome, groups: viewGroups, bracket: viewBracket, teams: viewTeams }[ui.tab] || viewHome;
   const scrollY = window.scrollY;
   $('#view').innerHTML = v();
+  $('#view').classList.toggle('wide', ui.tab === 'bracket');
   window.scrollTo(0, scrollY);
 }
 
@@ -352,6 +435,144 @@ function playerSheet(pid) {
   });
 }
 
+function koSheet(id) {
+  const m = resolveKO(state)[id];
+  const rec = state.ko?.[id] || {};
+  const sc = m.score;
+  const a = m.A.teamId;
+  const b = m.B.teamId;
+  const teamOpts = (cur) => `<option value="">Tự động</option>` + GROUPS.flatMap((g) => teamsInGroup(state, g))
+    .map((t) => `<option value="${t}" ${t === cur ? 'selected' : ''}>${state.teams[t].group} · ${esc(teamLabel(state, t))}</option>`).join('');
+  openSheet(`
+    <h3>${esc(m.label)}</h3>
+    <div class="sub">1 set, chạm 21</div>
+    ${a && b ? `
+    <div class="score-entry">
+      <div><label for="sa">${esc(teamLabel(state, a))}</label><input id="sa" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? sc.a : ''}">
+        <div class="quick"><button data-q="sa">21</button></div></div>
+      <div class="dash">–</div>
+      <div><label for="sb">${esc(teamLabel(state, b))}</label><input id="sb" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? sc.b : ''}">
+        <div class="quick"><button data-q="sb">21</button></div></div>
+    </div>
+    ${!m.A.final || !m.B.final ? '<div class="banner">Vòng bảng chưa xong, đội ở trận này có thể còn thay đổi.</div>' : ''}
+    <label class="field"><span>Người nhập</span><input id="by" value="${esc(myName())}" placeholder="Tên bạn (không bắt buộc)"></label>
+    <div class="err" id="err"></div>
+    <div class="stack">
+      <button class="btn primary block" id="save">Lưu kết quả</button>
+      ${sc ? '<button class="btn danger block" id="clear">Xóa kết quả trận này</button>' : ''}
+    </div>` : '<div class="banner">Chưa đủ hai đội. Đội sẽ tự điền khi có kết quả trận trước, hoặc chọn tay bên dưới.</div>'}
+    <h2 style="margin-top:20px">Đổi đội (khi cần)</h2>
+    <label class="field"><span>${sourceLabel(m.a)}</span><select id="oa">${teamOpts(rec.a)}</select></label>
+    <label class="field"><span>${sourceLabel(m.b)}</span><select id="ob">${teamOpts(rec.b)}</select></label>
+    <div class="stack">
+      <button class="btn block" id="teams">Lưu đội</button>
+      <button class="btn block" data-close>Đóng</button>
+    </div>`, (p) => {
+    p.querySelectorAll('[data-q]').forEach((btn) => btn.onclick = () => { $(`#${btn.dataset.q}`, p).value = 21; });
+    const save = $('#save', p);
+    if (save) save.onclick = async () => {
+      const va = parseInt($('#sa', p).value, 10);
+      const vb = parseInt($('#sb', p).value, 10);
+      const err = validateScore(va, vb);
+      if (err) { $('#err', p).textContent = err; return; }
+      const by = $('#by', p).value.trim();
+      if (by) lsSet('bad88-name', by);
+      closeSheet();
+      await store.update({ [`ko.${id}.score`]: { a: va, b: vb, at: Date.now(), by } });
+      await store.log({ by, text: `${m.label}: ${teamLabel(state, a)} ${va}–${vb} ${teamLabel(state, b)}`, path: `ko.${id}.score`, prev: rec.score ?? null });
+      toast('Đã lưu kết quả');
+    };
+    const clr = $('#clear', p);
+    if (clr) clr.onclick = async () => {
+      closeSheet();
+      await store.update({ [`ko.${id}.score`]: DELETE });
+      await store.log({ by: myName(), text: `${m.label}: xóa kết quả`, path: `ko.${id}.score`, prev: rec.score ?? null });
+      toast('Đã xóa kết quả');
+    };
+    $('#teams', p).onclick = async () => {
+      const oa = $('#oa', p).value;
+      const ob = $('#ob', p).value;
+      if (oa && oa === ob) { toast('Hai đội phải khác nhau'); return; }
+      closeSheet();
+      await store.update({ [`ko.${id}.a`]: oa || DELETE, [`ko.${id}.b`]: ob || DELETE });
+      await store.log({ by: myName(), text: `${m.label}: đổi đội thành ${oa ? teamLabel(state, oa) : 'tự động'} – ${ob ? teamLabel(state, ob) : 'tự động'}`, path: `ko.${id}`, prev: rec });
+      toast('Đã lưu đội');
+    };
+  });
+}
+
+function rankSheet(g) {
+  let order = standings(state, g).rows.map((r) => r.id);
+  const draw = (p) => {
+    $('#rl', p).innerHTML = order.map((id, i) => `
+      <div class="team-row">
+        <span class="rank" style="${i < 2 ? 'background:var(--gold);color:var(--bg)' : ''}">${i + 1}</span>
+        <div class="names"><b>${esc(teamLabel(state, id))}</b></div>
+        <button class="icon-btn" data-mv="${i}|-1" ${i === 0 ? 'disabled style="opacity:.3"' : ''} aria-label="Lên">▲</button>
+        <button class="icon-btn" data-mv="${i}|1" ${i === order.length - 1 ? 'disabled style="opacity:.3"' : ''} aria-label="Xuống">▼</button>
+      </div>`).join('');
+    p.querySelectorAll('[data-mv]').forEach((btn) => btn.onclick = (e) => {
+      e.stopPropagation();
+      const [i, d] = btn.dataset.mv.split('|').map(Number);
+      [order[i], order[i + d]] = [order[i + d], order[i]];
+      draw(p);
+    });
+  };
+  const prev = state.rankOverride?.[g] ?? null;
+  openSheet(`
+    <h3>Sửa thứ hạng bảng ${g}</h3>
+    <div class="sub">Dùng khi BTC quyết định khác với cách tính tự động (ví dụ sau bốc thăm hoặc đánh thêm).</div>
+    <div id="rl"></div>
+    <div class="stack" style="margin-top:16px">
+      <button class="btn primary block" id="save">Lưu thứ hạng</button>
+      ${prev ? '<button class="btn block" id="auto">Dùng lại thứ hạng tự động</button>' : ''}
+      <button class="btn block" data-close>Hủy</button>
+    </div>`, (p) => {
+    draw(p);
+    $('#save', p).onclick = async () => {
+      closeSheet();
+      await store.update({ [`rankOverride.${g}`]: order });
+      await store.log({ by: myName(), text: `Sửa tay thứ hạng bảng ${g}: ${order.map((id) => teamLabel(state, id)).join(', ')}`, path: `rankOverride.${g}`, prev });
+      toast('Đã lưu thứ hạng');
+    };
+    const auto = $('#auto', p);
+    if (auto) auto.onclick = async () => {
+      closeSheet();
+      await store.update({ [`rankOverride.${g}`]: DELETE });
+      await store.log({ by: myName(), text: `Bảng ${g}: dùng lại thứ hạng tự động`, path: `rankOverride.${g}`, prev });
+      toast('Đã dùng thứ hạng tự động');
+    };
+  });
+}
+
+function historySheet() {
+  const when = (ms) => {
+    const d = new Date(ms);
+    return `${d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })} ${fmtTime(ms)}`;
+  };
+  openSheet(`
+    <h3>Lịch sử thay đổi</h3>
+    <div class="sub">Mới nhất ở trên. Bấm "Khôi phục" để đưa mục đó về như trước lần sửa.</div>
+    ${logs.length ? logs.map((l, i) => `
+      <div class="log">
+        <div class="log-text">${esc(l.text)}</div>
+        <div class="log-meta"><span>${when(l.at)}${l.by ? ` · ${esc(l.by)}` : ''}</span>
+          ${l.path ? `<button class="btn" style="padding:6px 12px;font-size:13px" data-restore="${i}">Khôi phục</button>` : ''}</div>
+      </div>`).join('') : '<div class="empty">Chưa có thay đổi nào</div>'}
+    <button class="btn block" style="margin-top:16px" data-close>Đóng</button>`, (p) => {
+    p.querySelectorAll('[data-restore]').forEach((btn) => btn.onclick = (e) => {
+      e.stopPropagation();
+      const l = logs[Number(btn.dataset.restore)];
+      confirmSheet(`Khôi phục về trước lần sửa: "${l.text}"?`, async () => {
+        const cur = l.path.split('.').reduce((o, k) => o?.[k], state) ?? null;
+        await store.update({ [l.path]: l.prev == null ? DELETE : l.prev });
+        await store.log({ by: myName(), text: `Khôi phục: ${l.text}`, path: l.path, prev: cur });
+        toast('Đã khôi phục');
+      });
+    });
+  });
+}
+
 function confirmSheet(msg, onYes) {
   openSheet(`<h3>Xác nhận</h3><div class="sub" style="font-size:15px;color:var(--cream)">${esc(msg)}</div>
     <div class="stack"><button class="btn danger block" id="yes">Đồng ý</button><button class="btn block" data-close>Hủy</button></div>`, (p) => {
@@ -367,19 +588,22 @@ document.addEventListener('click', (e) => {
   if (el.dataset.tab) { ui.tab = el.dataset.tab; lsSet('bad88-tab', ui.tab); window.scrollTo(0, 0); return render(); }
   if (el.dataset.group) { ui.group = el.dataset.group; lsSet('bad88-group', ui.group); return render(); }
   if (el.dataset.match) { const [a, b, g] = el.dataset.match.split('|'); return scoreSheet(a, b, g); }
+  if (el.dataset.ko) return koSheet(el.dataset.ko);
+  if (el.dataset.rank) return rankSheet(el.dataset.rank);
+  if (el.dataset.history !== undefined) return historySheet();
   if (el.dataset.editTeam) return teamSheet(el.dataset.editTeam);
   if (el.dataset.addTeam !== undefined) return teamSheet(null);
   if (el.dataset.player) return playerSheet(el.dataset.player);
   if (el.dataset.testData !== undefined) {
     return confirmSheet('Tạo 17 đội ngẫu nhiên để chạy thử? Đội và điểm hiện có sẽ bị thay.', async () => {
-      await store.update({ teams: testTeams(state), scores: {}, rankOverride: {} });
+      await store.update({ teams: testTeams(state), scores: {}, rankOverride: {}, ko: {} });
       await store.log({ by: myName(), text: 'Tạo dữ liệu thử', path: null, prev: null });
       toast('Đã tạo 17 đội thử');
     });
   }
   if (el.dataset.reset !== undefined) {
     return confirmSheet('Xóa toàn bộ đội và điểm? Danh sách VĐV vẫn giữ nguyên.', async () => {
-      await store.update({ teams: {}, scores: {}, rankOverride: {} });
+      await store.update({ teams: {}, scores: {}, rankOverride: {}, ko: {} });
       await store.log({ by: myName(), text: 'Xóa toàn bộ đội và điểm', path: null, prev: null });
       toast('Đã xóa');
     });
@@ -397,6 +621,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet
   mode.className = `mode ${store.mode === 'firebase' ? 'live' : 'demo'}`;
   mode.textContent = store.mode === 'firebase' ? 'Trực tiếp' : 'Chế độ thử';
   store.subscribe((s) => { state = s; if ($('#sheet').hidden) render(); });
+  store.subscribeLog((l) => { logs = l; if ($('#sheet').hidden && ui.tab === 'home') render(); });
   render();
   setInterval(() => { if (ui.tab === 'home' && $('#sheet').hidden) render(); }, 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') {

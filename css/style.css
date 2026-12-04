@@ -42,15 +42,18 @@ button { cursor: pointer; }
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
-.brand { display: flex; align-items: baseline; gap: 8px; }
-.brand-mark { font-weight: 800; font-size: 22px; color: var(--gold); letter-spacing: 0.5px; }
-.brand-sub { font-weight: 600; font-size: 14px; color: var(--cream); opacity: 0.85; }
-.mode { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand-logo { width: 36px; height: auto; display: block; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.05; }
+.brand-mark { font-weight: 800; font-size: 20px; color: var(--gold); letter-spacing: 0.5px; }
+.brand-sub { font-weight: 600; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--cream); opacity: 0.85; }
+.mode { white-space: nowrap; font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
 .mode::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted-2); }
 .mode.live::before { background: #4CD964; box-shadow: 0 0 0 3px rgba(76,217,100,0.2); }
 .mode.demo::before { background: var(--orange); }
 
 main { max-width: 640px; margin: 0 auto; padding: 16px; }
+main.wide { max-width: 960px; }
 
 /* Bottom tabs */
 .tabs {
@@ -198,3 +201,57 @@ tr.q .rank { background: var(--gold); color: var(--bg); }
 .recent { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; font-size: 14px; }
 .recent + .recent { border-top: 1px solid var(--line); }
 .recent b { color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Phase 2 */
+.champ { text-align: center; margin-top: 12px; border-color: var(--gold); background: radial-gradient(100% 80% at 50% 0%, rgba(245,183,0,0.25), transparent 70%), var(--surface); }
+.champ .trophy { font-size: 40px; line-height: 1; }
+.champ .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; color: var(--gold); text-transform: uppercase; margin-top: 6px; }
+.champ-name { font-size: 22px; font-weight: 800; margin: 4px 0; }
+.champ .runner { margin-top: 10px; font-size: 14px; color: var(--cream); }
+.match.ko .no { white-space: nowrap; }
+.match.final { border-color: var(--gold); background: linear-gradient(160deg, #2A210F, var(--surface)); }
+.log { padding: 12px 0; border-top: 1px solid var(--line); }
+.log-text { font-size: 14px; }
+.log-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+
+/* Bracket diagram */
+.bk-scroll { overflow-x: auto; margin: 0 -16px; padding: 8px 16px 6px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.bk { --cw: 150px; --ch: 122px; display: flex; align-items: stretch; width: max-content; margin: 0 auto; padding-top: 52px; }
+.bcol { display: flex; flex-direction: column; justify-content: center; }
+.bcol.qf { justify-content: space-between; gap: 40px; }
+.bcard {
+  width: var(--cw); height: var(--ch); text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 3px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px;
+}
+.bcard .bl { font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--gold-deep); margin-bottom: 2px; }
+.bcard .bt { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+.bcard .bt .nm { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.bcard .bt .nm.src { color: var(--cream); font-weight: 500; }
+.bcard .bt .nm.tmp { font-style: italic; color: var(--cream); opacity: 0.85; }
+.bcard .bt b { font-variant-numeric: tabular-nums; }
+.bcard .bt.win { color: var(--gold); }
+.bcard .bt.lose { color: var(--muted); }
+.bcard.final { background: var(--gold); border-color: var(--gold); }
+.bcard.final .bl { color: var(--bg); }
+.bcard.final .bt, .bcard.final .bt .nm.src, .bcard.final .bt .nm.tmp, .bcard.final .bt.win { color: var(--bg); }
+.bcard.final .bt.lose { color: rgba(23,19,11,0.55); }
+.bcard.final .bt.win .nm { font-weight: 800; }
+.conn { width: 26px; display: flex; align-items: center; position: relative; }
+.conn i { display: block; width: 13px; height: calc(100% - var(--ch)); border: 2px solid var(--gold-deep); }
+.conn.l i { border-left: 0; border-radius: 0 6px 6px 0; }
+.conn.r { justify-content: flex-end; }
+.conn.r i { border-right: 0; border-radius: 6px 0 0 6px; }
+.conn::after { content: ''; position: absolute; top: calc(50% - 1px); width: 13px; height: 2px; background: var(--gold-deep); }
+.conn.l::after { right: 0; }
+.conn.r::after { left: 0; }
+.hl { width: 16px; align-self: center; height: 2px; background: var(--gold-deep); }
+.fwrap { position: relative; }
+.fwrap .trophy { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; text-align: center; font-size: 36px; line-height: 1; }
+.champ-cap { position: absolute; top: calc(100% + 8px); left: -20px; right: -20px; text-align: center; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold-deep); }
+.champ-who { position: absolute; top: calc(100% + 24px); left: -30px; right: -30px; text-align: center; font-size: 13px; font-weight: 800; color: var(--gold); }
+.bk-hint { text-align: center; font-size: 12px; color: var(--muted); margin-top: 26px; }
+@media (min-width: 760px) { .bk-hint { display: none; } }
+.map-link { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px; border-radius: 12px; background: rgba(245,183,0,0.12); border: 1px solid rgba(245,183,0,0.35); color: var(--ivory); text-decoration: none; }
+.map-link svg { width: 26px; height: 26px; flex: none; fill: none; stroke: var(--gold); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.map-link b { display: block; font-size: 15px; }
+.map-link small { color: var(--muted); font-size: 12px; }

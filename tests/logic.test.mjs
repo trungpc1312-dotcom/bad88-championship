@@ -24,3 +24,27 @@ assert.equal(validateScore(21,21) !== null, true);
 assert.equal(validateScore(20,18) !== null, true);
 assert.equal(validateScore(21,19), null);
 console.log('logic tests passed');
+
+// knockout: fill all 4 groups, play everything, check propagation
+import { resolveKO, champion } from '../js/logic.js';
+{
+  const players = {}; const teams = {}; let n = 0;
+  for (const g of ['A','B','C','D']) for (let i = 1; i <= (g==='D'?5:4); i++) { n++; players['p'+n]={name:'p'+n}; players['q'+n]={name:'q'+n}; teams[`${g}${i}`]={p1:'p'+n,p2:'q'+n,group:g,order:i}; }
+  const scores = {};
+  // lower order always wins -> rank 1 = X1, rank 2 = X2
+  for (const g of ['A','B','C','D']) { const ids = Object.keys(teams).filter(k=>teams[k].group===g); for (let i=0;i<ids.length;i++) for (let j=i+1;j<ids.length;j++) { const [k,v]=[matchKey(ids[i],ids[j]), null]; scores[k] = ids[i]<ids[j]?{s1:21,s2:10}:{s1:10,s2:21}; } }
+  const st = { players, teams, scores, ko: {} };
+  let r = resolveKO(st);
+  assert.equal(r.QF1.A.teamId, 'A1'); assert.equal(r.QF1.B.teamId, 'B2');
+  assert.equal(r.QF4.A.teamId, 'D1'); assert.equal(r.QF4.B.teamId, 'C2');
+  assert.equal(r.SF1.A.teamId, null);
+  st.ko = { QF1:{score:{a:21,b:15}}, QF2:{score:{a:12,b:21}}, QF3:{score:{a:21,b:3}}, QF4:{score:{a:21,b:19}}, SF1:{score:{a:21,b:18}}, SF2:{score:{a:5,b:21}}, F:{score:{a:21,b:23}} };
+  r = resolveKO(st);
+  assert.equal(r.SF1.B.teamId, 'D2');
+  assert.equal(r.F.A.teamId, 'A1'); assert.equal(r.F.B.teamId, 'D1');
+  assert.deepEqual(champion(st), { winner: 'D1', runnerUp: 'A1' });
+  // manual override of a slot
+  st.ko.QF1.a = 'A3';
+  assert.equal(resolveKO(st).QF1.A.teamId, 'A3');
+  console.log('knockout tests passed');
+}
