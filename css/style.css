@@ -196,7 +196,7 @@ tr.q .rank { background: var(--gold); color: var(--on-gold); }
 .field input:focus, .field select:focus { outline: none; border-color: var(--gold); }
 .err { color: var(--orange); font-size: 14px; min-height: 20px; margin-bottom: 8px; }
 
-.toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px); transform: translateX(-50%); z-index: 60; background: var(--ivory); color: var(--bg); font-weight: 600; padding: 10px 16px; border-radius: 99px; box-shadow: 0 6px 24px rgba(0,0,0,0.4); font-size: 14px; max-width: calc(100% - 32px); }
+.toast { pointer-events: none; position: fixed; left: 50%; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px); transform: translateX(-50%); z-index: 60; background: var(--ivory); color: var(--bg); font-weight: 600; padding: 10px 16px; border-radius: 99px; box-shadow: 0 6px 24px rgba(0,0,0,0.4); font-size: 14px; max-width: calc(100% - 32px); }
 
 .empty { text-align: center; padding: 28px 16px; color: var(--muted); }
 .empty svg { width: 44px; height: 44px; stroke: var(--gold-dark); fill: none; stroke-width: 1.5; margin-bottom: 8px; }
@@ -253,8 +253,6 @@ tr.q .rank { background: var(--gold); color: var(--on-gold); }
 .fwrap .trophy { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; text-align: center; font-size: 36px; line-height: 1; }
 .champ-cap { position: absolute; top: calc(100% + 8px); left: -20px; right: -20px; text-align: center; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold-deep); }
 .champ-who { position: absolute; top: calc(100% + 24px); left: -30px; right: -30px; text-align: center; font-size: 13px; font-weight: 800; color: var(--gold); }
-.bk-hint { text-align: center; font-size: 12px; color: var(--muted); margin-top: 26px; }
-@media (min-width: 760px) { .bk-hint { display: none; } }
 .map-link { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--gold) 12%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); color: var(--ivory); text-decoration: none; }
 .map-link svg { width: 26px; height: 26px; flex: none; fill: none; stroke: var(--gold); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .map-link b { display: block; font-size: 15px; }
@@ -272,20 +270,6 @@ tr.q .rank { background: var(--gold); color: var(--on-gold); }
 .theme-opt small { font-size: 11px; }
 .theme-opt .tick { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; }
 @media (max-width: 380px) { .mode { font-size: 0; padding: 6px; gap: 0; } }
-
-/* Bracket: compact fit-to-screen */
-.bk.mini { --cw: 64px; --ch: 104px; padding-top: 44px; width: 100%; justify-content: center; }
-.bk.mini .bcard { padding: 6px 5px; gap: 2px; border-radius: 9px; }
-.bk.mini .bcard .bl { font-size: 9px; letter-spacing: .5px; margin-bottom: 0; }
-.bk.mini .bcard .bt { font-size: 10.5px; line-height: 1.15; align-items: center; gap: 2px; }
-.bk.mini .bcard .bt + .bt { border-top: 1px dashed var(--line); padding-top: 3px; margin-top: 1px; }
-.bk.mini .bcard .bt b { font-size: 10px; }
-.bk.mini .bcard .bt .nm { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
-.bk.mini .conn { width: 14px; } .bk.mini .conn i { width: 7px; } .bk.mini .conn::after { width: 7px; }
-.bk.mini .hl { width: 6px; }
-.bk.mini .bcol.qf { gap: 24px; }
-.bk.mini .fwrap .trophy { font-size: 26px; }
-.bk.mini .champ-cap { font-size: 9px; } .bk.mini .champ-who { font-size: 11px; top: calc(100% + 20px); }
 
 /* Bracket: vertical */
 .vb { display: flex; flex-direction: column; align-items: stretch; }

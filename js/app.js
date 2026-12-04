@@ -213,24 +213,16 @@ function viewGroups() {
     ${ms.map(matchCard).join('')}`;
 }
 
-function givenNames(teamId) {
-  const t = state.teams?.[teamId];
-  if (!t) return '?';
-  const g = (pid) => { const p = state.players?.[pid]; return (p?.short || shortName(p?.name || '')).split(' ').pop(); };
-  return `${g(t.p1)}\n${g(t.p2)}`;
-}
-
-function bracketCard(m, mini = false) {
+function bracketCard(m) {
   const s = m.score;
-  const shortSrc = (src) => (src[0] === 'W' ? src[1].replace('QF', 'TK').replace('SF', 'BK') : `${src[1] === 1 ? 'Nhất' : 'Nhì'} ${src[0]}`);
   const line = (side, src, val) => {
     const won = s && m.winner && m.winner === side.teamId;
     const name = side.teamId
-      ? `<span class="nm ${!side.final ? 'tmp' : ''}">${mini ? esc(givenNames(side.teamId)).replace('\n', '<br>') : esc(teamLabel(state, side.teamId))}</span>`
-      : `<span class="nm src">${mini ? shortSrc(src) : sourceLabel(src).replace(/^(Nhất|Nhì) /, '$1 bảng ')}</span>`;
+      ? `<span class="nm ${!side.final ? 'tmp' : ''}">${esc(teamLabel(state, side.teamId))}</span>`
+      : `<span class="nm src">${sourceLabel(src).replace(/^(Nhất|Nhì) /, '$1 bảng ')}</span>`;
     return `<div class="bt ${s ? (won ? 'win' : 'lose') : ''}">${name}${s ? `<b>${val}</b>` : ''}</div>`;
   };
-  const label = mini ? m.label.replace('Tứ kết ', 'TK').replace('Bán kết ', 'BK').replace('Chung kết', 'CK') : m.label;
+  const label = m.label;
   return `<button class="bcard ${m.round === 'F' ? 'final' : ''}" data-ko="${m.id}">
     <div class="bl">${esc(label)}</div>
     ${line(m.A, m.a, s?.a)}${line(m.B, m.b, s?.b)}
@@ -238,10 +230,8 @@ function bracketCard(m, mini = false) {
 }
 
 function viewBracket() {
-  const style = new URLSearchParams(location.search).get('bk') || 'wide';
-  if (style === 'mini') return viewBracketMini();
-  if (style === 'vertical') return viewBracketVertical();
-  return viewBracketWide();
+  // Phones: vertical diagram (no sideways swiping). Wide screens: two-sided diagram.
+  return window.innerWidth >= 760 ? viewBracketWide() : viewBracketVertical();
 }
 
 function champBlock() {
@@ -249,28 +239,6 @@ function champBlock() {
   return champ ? `<div class="card champ"><div class="trophy">🏆</div><div class="eyebrow">Nhà vô địch 2026</div>
       <div class="champ-name">${esc(teamLabel(state, champ.winner))}</div><div class="small muted">1.000.000đ + HCV</div>
       <div class="runner">Á quân: <b>${esc(teamLabel(state, champ.runnerUp))}</b> · 700.000đ</div></div>` : '';
-}
-
-function viewBracketMini() {
-  const ko = resolveKO(state);
-  const champ = champion(state);
-  const c = (id) => bracketCard(ko[id], true);
-  return `
-    <h2>Sơ đồ nhánh đấu</h2>
-    <div class="bk mini">
-      <div class="bcol qf">${c('QF1')}${c('QF2')}</div>
-      <div class="conn l"><i></i></div>
-      <div class="bcol">${c('SF1')}</div>
-      <div class="hl"></div>
-      <div class="bcol fcol"><div class="fwrap"><div class="trophy">🏆</div>${c('F')}
-        <div class="champ-cap">Vô địch</div><div class="champ-who">${champ ? esc(givenNames(champ.winner)).replace('\n', ' – ') : ''}</div></div></div>
-      <div class="hl"></div>
-      <div class="bcol">${c('SF2')}</div>
-      <div class="conn r"><i></i></div>
-      <div class="bcol qf">${c('QF3')}${c('QF4')}</div>
-    </div>
-    <div class="small muted" style="margin:40px 4px 0;text-align:center">Chạm vào trận để xem tên đầy đủ và nhập điểm.</div>
-    ${champBlock()}`;
 }
 
 function viewBracketVertical() {
@@ -317,7 +285,6 @@ function viewBracketWide() {
       <div class="conn r"><i></i></div>
       <div class="bcol qf">${c('QF3')}${c('QF4')}</div>
     </div></div>
-    <div class="bk-hint">Vuốt ngang để xem cả sơ đồ</div>
     <div class="card small muted" style="margin-top:12px">
       Chạm vào một trận để nhập điểm hoặc đổi đội. Tên in nghiêng là tạm tính vì vòng bảng chưa xong.
       Nhất và Nhì cùng bảng ở hai nhánh khác nhau, chỉ có thể gặp lại ở Chung kết.
@@ -786,6 +753,12 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'my-name') { lsSet('bad88-name', e.target.value.trim()); toast('Đã lưu tên'); }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+let lastWide = window.innerWidth >= 760;
+window.addEventListener('resize', () => {
+  const wide = window.innerWidth >= 760;
+  if (wide !== lastWide && ui.tab === 'bracket' && $('#sheet').hidden) render();
+  lastWide = wide;
+});
 
 // ---------- start ----------
 applyTheme(new URLSearchParams(location.search).get('theme') || lsGet('bad88-theme', THEMES[0].id));
