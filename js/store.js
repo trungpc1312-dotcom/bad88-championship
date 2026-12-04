@@ -57,6 +57,9 @@ function localStore() {
 
 export const DELETE = Symbol('delete');
 
+let onWriteError = (e) => console.error(e);
+export function setWriteErrorHandler(fn) { onWriteError = fn; }
+
 async function firebaseStore() {
   const { initializeApp } = await import(`${FB}/firebase-app.js`);
   const fs = await import(`${FB}/firebase-firestore.js`);
@@ -85,9 +88,11 @@ async function firebaseStore() {
       const q = fs.query(logCol, fs.orderBy('at', 'desc'), fs.limit(300));
       return fs.onSnapshot(q, (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     },
-    update(patch) { return fs.updateDoc(ref, conv(patch)); },
+    // Firestore applies writes locally at once and syncs when online, so the
+    // UI does not wait for the server (that would hang while offline).
+    update(patch) { fs.updateDoc(ref, conv(patch)).catch(onWriteError); return Promise.resolve(); },
     replaceAll(next) { return fs.setDoc(ref, next); },
-    log(entry) { return fs.addDoc(logCol, { ...entry, at: Date.now() }); },
+    log(entry) { fs.addDoc(logCol, { ...entry, at: Date.now() }).catch(onWriteError); return Promise.resolve(); },
     async clearLog() {
       const s = await fs.getDocs(logCol);
       await Promise.all(s.docs.map((d) => fs.deleteDoc(d.ref)));

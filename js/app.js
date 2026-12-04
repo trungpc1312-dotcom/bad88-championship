@@ -3,7 +3,7 @@ import {
   standings, groupProgress, validateScore, shortName,
   KO, resolveKO, champion, sourceLabel,
 } from './logic.js';
-import { createStore, DELETE } from './store.js';
+import { createStore, DELETE, setWriteErrorHandler } from './store.js';
 import { seedState, testTeams } from './seed.js';
 import { THEMES, applyTheme } from './themes.js';
 
@@ -574,6 +574,59 @@ function historySheet() {
   });
 }
 
+// ---------- export ----------
+function resultsText() {
+  const lines = [`🏸 BAD88 Championship 2026 · cập nhật ${fmtTime(Date.now())}`];
+  const champ = champion(state);
+  if (champ) lines.push('', `🏆 Vô địch: ${teamLabel(state, champ.winner)}`, `🥈 Á quân: ${teamLabel(state, champ.runnerUp)}`);
+  const ko = resolveKO(state);
+  const koLines = KO.filter((m) => ko[m.id].A.teamId || ko[m.id].B.teamId).map((m) => {
+    const x = ko[m.id];
+    const n = (side, src) => (side.teamId ? teamLabel(state, side.teamId) : sourceLabel(src));
+    return `${x.label}: ${n(x.A, x.a)} ${x.score ? `${x.score.a}–${x.score.b}` : 'vs'} ${n(x.B, x.b)}`;
+  });
+  const groupsDone = GROUPS.every((g) => !teamsInGroup(state, g).length || standings(state, g).done);
+  if (koLines.length && (groupsDone || KO.some((m) => ko[m.id].score))) lines.push('', 'VÒNG LOẠI TRỰC TIẾP', ...koLines);
+  for (const g of GROUPS) {
+    const st = standings(state, g);
+    if (!st.rows.length) continue;
+    const ms = groupMatches(state, g);
+    lines.push('', `BẢNG ${g} (${ms.filter((m) => m.score).length}/${ms.length} trận)`);
+    st.rows.forEach((r) => lines.push(`${r.rank}. ${teamLabel(state, r.id)}: ${r.pts}đ, ${r.won}T-${r.lost}B, HS ${r.diff > 0 ? '+' : ''}${r.diff}`));
+  }
+  lines.push('', location.origin + location.pathname);
+  return lines.join('\n');
+}
+
+function download(name, text, type) {
+  const blob = new Blob([text], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function resultsCSV() {
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [['Vòng', 'Trận', 'Đội 1', 'Điểm đội 1', 'Điểm đội 2', 'Đội 2', 'Người nhập', 'Giờ nhập']];
+  for (const g of GROUPS) for (const m of groupMatches(state, g)) {
+    rows.push([`Bảng ${g}`, m.no, teamLabel(state, m.a), m.score?.a ?? '', m.score?.b ?? '', teamLabel(state, m.b), m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '']);
+  }
+  const ko = resolveKO(state);
+  for (const d of KO) {
+    const m = ko[d.id];
+    rows.push([m.label, '', m.A.teamId ? teamLabel(state, m.A.teamId) : '', m.score?.a ?? '', m.score?.b ?? '', m.B.teamId ? teamLabel(state, m.B.teamId) : '', m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '']);
+  }
+  return '\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n');
+}
+
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+
 function settingsSheet() {
   const cur = lsGet('bad88-theme', THEMES[0].id);
   openSheet(`
@@ -591,7 +644,32 @@ function settingsSheet() {
     </div>
     <h2>Của bạn</h2>
     <label class="field"><span>Tên (ghi vào lịch sử khi nhập điểm)</span><input id="set-name" value="${esc(myName())}" placeholder="Ví dụ: Trung"></label>
+    ${isStandalone() ? '' : `<h2>Cài app lên điện thoại</h2>
+    <div class="card small" style="margin-bottom:10px">
+      ${installPrompt ? '<button class="btn primary block" id="install">Cài app lên màn hình chính</button>'
+        : isIOS() ? 'Trên iPhone: mở bằng <b>Safari</b>, bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên lên), chọn <b>Thêm vào MH chính</b>.'
+        : 'Trên Android: bấm <b>⋮</b> góc trên Chrome, chọn <b>Cài đặt ứng dụng</b> hoặc <b>Thêm vào màn hình chính</b>.'}
+    </div>`}
+    <h2>Kết quả</h2>
+    <div class="stack" style="margin-bottom:16px">
+      <button class="btn block" id="copy">Copy kết quả để gửi nhóm chat</button>
+      <button class="btn block" id="csv">Tải file Excel các trận</button>
+      <button class="btn block" id="backup">Tải bản sao lưu dữ liệu</button>
+    </div>
     <button class="btn block" data-close>Xong</button>`, (p) => {
+    const inst = $('#install', p);
+    if (inst) inst.onclick = async () => { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; closeSheet(); };
+    $('#copy', p).onclick = async () => {
+      const text = resultsText();
+      try {
+        if (navigator.share && /android|iphone|ipad/i.test(navigator.userAgent)) await navigator.share({ text });
+        else { await navigator.clipboard.writeText(text); toast('Đã copy, dán vào nhóm chat là xong'); }
+      } catch (e) {
+        if (e?.name !== 'AbortError') { try { await navigator.clipboard.writeText(text); toast('Đã copy'); } catch { toast('Không copy được'); } }
+      }
+    };
+    $('#csv', p).onclick = () => download('bad88-ket-qua.csv', resultsCSV(), 'text/csv;charset=utf-8');
+    $('#backup', p).onclick = () => download(`bad88-sao-luu-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, JSON.stringify({ state, logs }, null, 2), 'application/json');
     p.querySelectorAll('[data-theme-id]').forEach((btn) => btn.onclick = (e) => {
       e.stopPropagation();
       lsSet('bad88-theme', btn.dataset.themeId);
@@ -649,13 +727,21 @@ applyTheme(new URLSearchParams(location.search).get('theme') || lsGet('bad88-the
 (async () => {
   store = await createStore();
   const mode = $('#mode');
-  mode.className = `mode ${store.mode === 'firebase' ? 'live' : 'demo'}`;
-  mode.textContent = store.mode === 'firebase' ? 'Trực tiếp' : 'Chế độ thử';
+  const setMode = () => {
+    const off = !navigator.onLine;
+    mode.className = `mode ${off ? 'off' : store.mode === 'firebase' ? 'live' : 'demo'}`;
+    mode.textContent = off ? 'Mất mạng' : store.mode === 'firebase' ? 'Trực tiếp' : 'Chế độ thử';
+    mode.title = off ? 'Điểm nhập lúc này sẽ tự gửi khi có mạng lại' : '';
+  };
+  setMode();
+  window.addEventListener('online', () => { setMode(); toast('Đã có mạng, đang đồng bộ'); });
+  window.addEventListener('offline', () => { setMode(); toast('Mất mạng: điểm vẫn lưu, sẽ tự gửi khi có mạng'); });
+  setWriteErrorHandler((e) => { console.error(e); toast('Không lưu được lên máy chủ, thử lại sau'); });
   store.subscribe((s) => { state = s; if ($('#sheet').hidden) render(); });
   store.subscribeLog((l) => { logs = l; if ($('#sheet').hidden && ui.tab === 'home') render(); });
   render();
   setInterval(() => { if (ui.tab === 'home' && $('#sheet').hidden) render(); }, 60000);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 })();

@@ -52,6 +52,9 @@ button { cursor: pointer; }
 .mode::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted-2); }
 .mode.live::before { background: #4CD964; box-shadow: 0 0 0 3px rgba(76,217,100,0.2); }
 .mode.demo::before { background: var(--orange); }
+.mode.off { color: var(--orange); }
+.mode.off::before { background: var(--orange); animation: blink 1s infinite; }
+@keyframes blink { 50% { opacity: .2; } }
 
 main { max-width: 640px; margin: 0 auto; padding: 16px; }
 main.wide { max-width: 960px; }
