@@ -598,6 +598,13 @@ function historySheet() {
       const l = logs[Number(btn.dataset.restore)];
       confirmSheet(`Khôi phục về trước lần sửa: "${l.text}"?`, async () => {
         const cur = l.path.split('.').reduce((o, k) => o?.[k], state) ?? null;
+        if (l.path === '*') {
+          const now = snapshot();
+          await store.update({ ...l.prev });
+          await store.log({ by: myName(), text: `Khôi phục: ${l.text}`, path: '*', prev: now });
+          toast('Đã khôi phục');
+          return;
+        }
         await store.update({ [l.path]: l.prev == null ? DELETE : l.prev });
         await store.log({ by: myName(), text: `Khôi phục: ${l.text}`, path: l.path, prev: cur });
         toast('Đã khôi phục');
@@ -712,11 +719,19 @@ function settingsSheet() {
   });
 }
 
-function confirmSheet(msg, onYes) {
+function confirmSheet(msg, onYes, word) {
   openSheet(`<h3>Xác nhận</h3><div class="sub" style="font-size:15px;color:var(--cream)">${esc(msg)}</div>
+    ${word ? `<label class="field"><span>Gõ chữ <b>${word}</b> để xác nhận</span><input id="cw" autocomplete="off" autocapitalize="characters"></label>` : ''}
     <div class="stack"><button class="btn danger block" id="yes">Đồng ý</button><button class="btn block" data-close>Hủy</button></div>`, (p) => {
-    $('#yes', p).onclick = async () => { closeSheet(); await onYes(); };
+    $('#yes', p).onclick = async () => {
+      if (word && $('#cw', p).value.trim().toUpperCase() !== word) { toast(`Gõ đúng chữ ${word}`); return; }
+      closeSheet(); await onYes();
+    };
   });
+}
+
+function snapshot() {
+  return { teams: state.teams || {}, scores: state.scores || {}, rankOverride: state.rankOverride || {}, ko: state.ko || {} };
 }
 
 // ---------- events ----------
@@ -735,18 +750,20 @@ document.addEventListener('click', (e) => {
   if (el.dataset.addTeam !== undefined) return teamSheet(null);
   if (el.dataset.player) return playerSheet(el.dataset.player);
   if (el.dataset.testData !== undefined) {
-    return confirmSheet('Tạo 17 đội ngẫu nhiên để chạy thử? Đội và điểm hiện có sẽ bị thay.', async () => {
+    return confirmSheet('Tạo 17 đội ngẫu nhiên để chạy thử? Đội và điểm hiện có sẽ bị thay (vẫn khôi phục được trong Lịch sử).', async () => {
+      const prev = snapshot();
       await store.update({ teams: testTeams(state), scores: {}, rankOverride: {}, ko: {} });
-      await store.log({ by: myName(), text: 'Tạo dữ liệu thử', path: null, prev: null });
+      await store.log({ by: myName(), text: 'Tạo dữ liệu thử (thay toàn bộ đội và điểm)', path: '*', prev });
       toast('Đã tạo 17 đội thử');
-    });
+    }, 'XOA');
   }
   if (el.dataset.reset !== undefined) {
-    return confirmSheet('Xóa toàn bộ đội và điểm? Danh sách VĐV vẫn giữ nguyên.', async () => {
+    return confirmSheet('Xóa toàn bộ đội và điểm? Danh sách VĐV vẫn giữ nguyên (vẫn khôi phục được trong Lịch sử).', async () => {
+      const prev = snapshot();
       await store.update({ teams: {}, scores: {}, rankOverride: {}, ko: {} });
-      await store.log({ by: myName(), text: 'Xóa toàn bộ đội và điểm', path: null, prev: null });
+      await store.log({ by: myName(), text: 'Xóa toàn bộ đội và điểm', path: '*', prev });
       toast('Đã xóa');
-    });
+    }, 'XOA');
   }
 });
 document.addEventListener('change', (e) => {
