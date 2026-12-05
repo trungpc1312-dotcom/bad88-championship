@@ -8,7 +8,7 @@ những chỗ code chưa chắc khớp với luật giải.
 
 - 34 VĐV: Danh sách 1 (17) ghép với Danh sách 2 (17) thành **17 đội** đôi hỗn hợp. Mỗi VĐV chỉ ở 1 đội.
 - 4 bảng: A, B, C mỗi bảng 4 đội, D 5 đội. Vòng tròn một lượt trong bảng (bảng 4 đội: 6 trận, bảng 5: 10 trận; tổng 28 trận).
-- Mỗi trận 1 set chạm 21.
+- Vòng bảng + tứ kết: 1 set chạm 21 (không deuce). Bán kết + chung kết: 3 set chạm 15 (xem Q2).
 - Xếp hạng bảng: thắng = 1 điểm. Bằng điểm: (1) đối đầu giữa các đội bằng điểm, (2) hiệu số, (3) tổng điểm ghi được. Ban tổ chức có thể sửa tay thứ hạng.
 - Nhất, Nhì mỗi bảng vào tứ kết: TK1 A1–B2, TK2 C1–D2, TK3 B1–A2, TK4 D1–C2. BK1 = thắng TK1 vs thắng TK2, BK2 = thắng TK3 vs thắng TK4, rồi Chung kết.
 - Giải thưởng hiển thị: Vô địch 1.000.000đ + HCV, Á quân 700.000đ.
@@ -44,13 +44,18 @@ Hiển thị và vận hành
 - AC18. Khi có bản mới trên GitHub Pages thì người dùng thấy bản mới ở lần mở kế tiếp; app vẫn mở được khi mất mạng.
 - AC19. Copy kết quả gửi nhóm chat và tải file Excel cho nội dung đúng với dữ liệu.
 
-## 3. Cần Trung chốt (Cổng 1)
+## 3. Quyết định của Trung (Cổng 1 — đã duyệt 05/12/2026)
 
-- Q1. Luật điểm "chạm 21": hiện app chấp nhận mọi tỉ số có đội thắng ≥ 21 và ≤ 30 (vd 21–20, 25–10).
-  Giải đánh **chạm 21 không deuce** (đội thắng đúng 21, đội thua ≤ 20) hay **deuce kiểu chuẩn** (thắng cách 2, tối đa 30–29)?
-- Q2. Trận loại trực tiếp (tứ kết, bán kết, chung kết) có cùng luật điểm với vòng bảng không?
-- Q3. Khi 3 đội bằng điểm và đối đầu vòng tròn (mỗi đội thắng 1), hiện app xét **hiệu số toàn bảng**.
-  Luật giải là hiệu số toàn bảng hay chỉ tính các trận giữa 3 đội đó?
+- Q1. ✅ Đã chốt (05/12): **chạm 21 không deuce** — đội thắng đúng 21 điểm, đội thua 0–20.
+  App hiện chấp nhận 21–20 tới 30–x là SAI so với luật này → AC2 áp dụng luật mới.
+- Q2. ✅ Đã chốt (05/12): vòng bảng + tứ kết: **1 set chạm 21**. Bán kết + chung kết: **3 set chạm 15**
+  (thắng 2 set là thắng trận; giả định không deuce: thắng set đúng 15, thua 0–14).
+  App hiện chỉ nhập được 1 tỉ số cho mọi trận loại trực tiếp → thiếu, xếp **Nặng** (AC20).
+  - AC20. Khi nhập bán kết/chung kết thì nhập được điểm từng set (2 hoặc 3 set); đội thắng 2 set là thắng trận
+    và đi tiếp; set 3 chỉ nhập khi sau 2 set hòa 1–1; hiển thị tỉ số set (vd 2–1) kèm điểm từng set.
+    Copy kết quả/Excel ghi đủ điểm từng set. Dữ liệu cũ dạng 1 tỉ số vẫn đọc được.
+- Q3. ✅ Đã chốt (05/12): 3 đội bằng điểm, đối đầu vòng tròn → xét **hiệu số toàn bảng** (như app đang làm),
+  rồi tổng điểm ghi được.
 
 ## 4. Ngoài phạm vi
 
