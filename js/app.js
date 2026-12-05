@@ -80,7 +80,7 @@ function viewHome() {
     if (m) next.push(m);
   }
   const ko = resolveKO(state);
-  const koReady = KO.filter((m) => !ko[m.id].score && ko[m.id].A.teamId && ko[m.id].B.teamId && ko[m.id].A.final && ko[m.id].B.final);
+  const koReady = KO.filter((m) => (!ko[m.id].score || ko[m.id].stale) && ko[m.id].A.teamId && ko[m.id].B.teamId && ko[m.id].A.final && ko[m.id].B.final);
   const koDone = KO.filter((m) => ko[m.id].score).map((m) => ko[m.id]).sort((a, b) => (b.score.at || 0) - (a.score.at || 0));
   const champ = champion(state);
 
