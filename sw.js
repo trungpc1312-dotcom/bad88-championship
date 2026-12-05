@@ -1,6 +1,6 @@
 // App shell: network-first so updates show up; falls back to cache offline.
 // Firebase SDK and fonts (other hosts): cache-first, they never change per version.
-const CACHE = 'bad88-v8';
+const CACHE = 'bad88-v9';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/seed.js', 'js/themes.js', 'js/firebase-config.js', 'manifest.webmanifest', 'icons/logo-mask.png', 'icons/favicon.png', 'icons/icon-192.png'];
 const CDN = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 

@@ -146,21 +146,73 @@ export function qualifier(state, g, place) {
   return { teamId: row?.id || null, final: st.done };
 }
 
-export function validateScore(a, b) {
+// One set "chạm N" without deuce: the winner has exactly N points, the loser 0..N-1.
+export function validateSet(a, b, target = 21) {
   if (!Number.isInteger(a) || !Number.isInteger(b)) return 'Nhập đủ điểm hai đội.';
-  if (a < 0 || b < 0 || a > 30 || b > 30) return 'Điểm phải từ 0 đến 30.';
   if (a === b) return 'Hai đội không thể bằng điểm.';
-  if (Math.max(a, b) < 21) return 'Đội thắng phải đạt ít nhất 21 điểm.';
+  const hi = Math.max(a, b);
+  const lo = Math.min(a, b);
+  if (hi !== target || lo < 0) return `Đội thắng phải đúng ${target} điểm, đội thua từ 0 đến ${target - 1}.`;
   return null;
 }
 
+// Group stage and quarter-finals: 1 set to 21, no deuce.
+export function validateScore(a, b) {
+  return validateSet(a, b, 21);
+}
+
+// A set may be stored as {a, b} (Firestore cannot hold nested arrays) or as [a, b].
+const setPair = (s) => (Array.isArray(s) ? { a: s[0], b: s[1] } : { a: s?.a, b: s?.b });
+
+// Best of 3 sets: 2 sets when one side wins both, a 3rd set only (and always) after 1–1.
+export function validateBestOf3(sets, target = 15) {
+  if (!Array.isArray(sets) || sets.length < 2) return 'Nhập đủ điểm set 1 và set 2.';
+  if (sets.length > 3) return 'Tối đa 3 set.';
+  let wa = 0;
+  let wb = 0;
+  for (let i = 0; i < sets.length; i++) {
+    if (i === 2 && wa !== wb) return `Đã thắng ${Math.max(wa, wb)}–${Math.min(wa, wb)} sau 2 set, không nhập set 3.`;
+    const { a, b } = setPair(sets[i]);
+    const err = validateSet(a, b, target);
+    if (err) return `Set ${i + 1}: ${err}`;
+    if (a > b) wa++; else wb++;
+  }
+  if (wa === wb) return 'Hòa 1–1 sau 2 set, nhập điểm set 3.';
+  return null;
+}
+
+export function setsWon(sets) {
+  let a = 0;
+  let b = 0;
+  for (const s of sets || []) {
+    const p = setPair(s);
+    if (p.a > p.b) a++; else if (p.b > p.a) b++;
+  }
+  return { a, b };
+}
+
+// "15–10 · 12–15 · 15–9" for a best-of-3 score; '' for old single-score records.
+export function setsText(score, sep = ' · ') {
+  if (!Array.isArray(score?.sets) || !score.sets.length) return '';
+  return score.sets.map((s) => { const p = setPair(s); return `${p.a}–${p.b}`; }).join(sep);
+}
+
 // ---------- Knockout ----------
+// Quarter-finals: 1 set to 21. Semi-finals and final: best of 3 sets to 15 (spec Q2/AC20).
+// For best-of-3 matches ko[id].score = {a, b, sets, at, by} with a/b = sets won.
+const SINGLE_21 = { bestOf: 1, target: 21 };
+const BO3_15 = { bestOf: 3, target: 15 };
 export const KO = [
-  ...QUARTERS.map((q) => ({ ...q, round: 'QF' })),
-  { id: 'SF1', label: 'Bán kết 1', a: ['W', 'QF1'], b: ['W', 'QF2'], round: 'SF' },
-  { id: 'SF2', label: 'Bán kết 2', a: ['W', 'QF3'], b: ['W', 'QF4'], round: 'SF' },
-  { id: 'F', label: 'Chung kết', a: ['W', 'SF1'], b: ['W', 'SF2'], round: 'F' },
+  ...QUARTERS.map((q) => ({ ...q, round: 'QF', format: SINGLE_21 })),
+  { id: 'SF1', label: 'Bán kết 1', a: ['W', 'QF1'], b: ['W', 'QF2'], round: 'SF', format: BO3_15 },
+  { id: 'SF2', label: 'Bán kết 2', a: ['W', 'QF3'], b: ['W', 'QF4'], round: 'SF', format: BO3_15 },
+  { id: 'F', label: 'Chung kết', a: ['W', 'SF1'], b: ['W', 'SF2'], round: 'F', format: BO3_15 },
 ];
+
+export function koFormat(id) {
+  const f = KO.find((m) => m.id === id)?.format || SINGLE_21;
+  return { ...f };
+}
 
 export function sourceLabel(src) {
   const [k, v] = src;
