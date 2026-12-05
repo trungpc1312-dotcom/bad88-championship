@@ -43,4 +43,7 @@ Người dùng: vài người nhập điểm bằng điện thoại (iPhone + An
 
 ## Bài học (cập nhật sau mỗi đợt)
 
-- (chưa có)
+- Agent chạy song song phải dùng cổng test riêng: `PW_PORT=<số> npm test`. Dùng chung cổng 8123 thì
+  `reuseExistingServer` có thể chạy test nhầm sang code của worktree khác.
+- Firestore không lưu được mảng lồng mảng (`[[15,10],…]`): dùng mảng object (`[{a:15,b:10}]`).
+  Chế độ `?test` không phát hiện lỗi này vì lưu trên máy → với dữ liệu mới, kiểm tra kiểu Firestore hỗ trợ.
