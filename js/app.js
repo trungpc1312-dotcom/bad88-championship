@@ -254,7 +254,7 @@ function viewBracketVertical() {
   const c = (id) => bracketCard(ko[id]);
   const tmp = KO.some((m) => [ko[m.id].A, ko[m.id].B].some((x) => x.teamId && !x.final));
   return `
-    <h2>Sơ đồ nhánh đấu</h2>
+    <h2>Sơ đồ vòng chung kết</h2>
     <div class="vb">
       <div class="vrow two">${c('QF1')}${c('QF2')}</div>
       <div class="vjoin down"></div>
@@ -276,7 +276,7 @@ function viewBracketWide() {
   const champ = champion(state);
   const c = (id) => bracketCard(ko[id]);
   return `
-    <h2>Sơ đồ nhánh đấu</h2>
+    <h2>Sơ đồ vòng chung kết</h2>
     <div class="bk-scroll" id="bk-scroll"><div class="bk">
       <div class="bcol qf">${c('QF1')}${c('QF2')}</div>
       <div class="conn l"><i></i></div>
