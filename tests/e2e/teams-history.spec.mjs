@@ -335,3 +335,26 @@ test.describe('AC15: ký tự đặc biệt', () => {
     expect(errors).toEqual([]);
   });
 });
+
+// Renaming a player was not written to the history, so it could not be undone with "Khôi phục".
+test('AC13: đổi tên VĐV ghi vào Lịch sử, Khôi phục đưa tên cũ về', async ({ page, errors }) => {
+  const s = await seed(page);
+  const [pid, old] = Object.entries(s.players)[0];
+  await tab(page, 'teams');
+  await tapEl(page.locator(`[data-player="${pid}"]`));
+  await page.locator('#full').fill('Nguyễn Văn Mới');
+  await page.locator('#short').fill('Mới');
+  await page.locator('#save').click();
+  await expect(page.locator('#toast')).toContainText('Đã lưu');
+  await expect(page.locator(`[data-player="${pid}"]`)).toHaveText('Mới');
+  const logs = await getLogs(page);
+  expect(logs[0].path).toBe(`players.${pid}`);
+  expect(logs[0].prev).toEqual(old);
+  expect(logs[0].text).toContain(`Đổi tên VĐV: ${old.name} → Nguyễn Văn Mới`);
+  expect(logs[0].text).toContain('Mới');
+  await restore(page, 'Đổi tên VĐV');
+  expect((await getState(page)).players[pid]).toEqual(old);
+  await tab(page, 'teams');
+  await expect(page.locator(`[data-player="${pid}"]`)).toHaveText(old.short || /\S/);
+  expect(errors).toEqual([]);
+});

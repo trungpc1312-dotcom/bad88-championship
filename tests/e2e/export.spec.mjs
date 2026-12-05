@@ -91,6 +91,14 @@ test('AC19: Copy kết quả đúng với dữ liệu (giải đã xong)', async
   expect(errors).toEqual([]);
 });
 
+// dd/mm/yyyy HH:MM in Asia/Ho_Chi_Minh (the test browser's time zone, playwright.config.mjs).
+// Uses the tz database: Vietnam was UTC+8 in 1970, UTC+7 now.
+const localStamp = (ms) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(ms).map((x) => [x.type, x.value]));
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+};
+
 test('AC19: file Excel (CSV) các trận đúng với dữ liệu', async ({ page, errors }) => {
   const s = await seed(page, { scores: allGroupScores(), ko: KO });
   // One match without a score, one entered by a named person through the UI.
@@ -125,7 +133,9 @@ test('AC19: file Excel (CSV) các trận đúng với dữ liệu', async ({ pag
     const [x, y] = a < b ? [st.s1, st.s2] : [st.s2, st.s1];
     expect([Number(p1), Number(p2)], `${round} ${t1} – ${t2}`).toEqual([x, y]);
     expect(by).toBe('seed');
-    expect(at).toMatch(/^\d\d:\d\d$/);
+    // Giờ nhập has the date too (dd/mm/yyyy HH:MM, local time), so results from different days can be told apart.
+    expect(at).toMatch(/^\d\d\/\d\d\/\d{4} \d\d:\d\d$/);
+    expect(at).toBe(localStamp(st.at));
     checked++;
   }
   expect(checked).toBe(27);
@@ -141,5 +151,9 @@ test('AC19: file Excel (CSV) các trận đúng với dữ liệu', async ({ pag
     ['Chung kết', '', L('t06'), '21', '17', L('t10'), ''],
   ]);
   expect(body.slice(28).map((r) => r[8])).toEqual(['', '', '', '', '', '', '']); // old one-score records: no sets
+  // Seeded group scores are at 07:0x UTC on 1 Jan 2026 = 14:0x in Vietnam; KO scores at 1–7 ms after the epoch
+  // (01/01/1970 08:00 in Vietnam, then UTC+8).
+  expect(body.slice(0, 28).filter((r) => r[7]).every((r) => /^01\/01\/2026 14:\d\d$/.test(r[7]))).toBe(true);
+  expect(body.slice(28).map((r) => r[7])).toEqual([1, 2, 3, 4, 5, 6, 7].map(localStamp));
   expect(errors).toEqual([]);
 });

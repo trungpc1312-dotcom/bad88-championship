@@ -57,6 +57,13 @@ function fmtTime(ms) {
   const d = new Date(ms);
   return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 }
+// dd/mm/yyyy HH:MM in local time (CSV "Giờ nhập": results from different days stay distinguishable).
+function fmtDateTime(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 // ---------- views ----------
 function viewHome() {
@@ -309,7 +316,7 @@ function viewTeams() {
   const used = new Set(Object.values(teams).flatMap((t) => [t.p1, t.p2]));
   const players = Object.entries(state.players || {});
   const list = (n) => players.filter(([, p]) => p.list === n)
-    .map(([id, p]) => `<li class="${used.has(id) ? 'used' : ''}"><button class="linkish" data-player="${esc(id)}" style="all:unset;cursor:pointer">${esc(p.short || shortName(p.name))}</button></li>`).join('');
+    .map(([id, p]) => `<li class="${used.has(id) ? 'used' : ''}"><button class="linkish" data-player="${esc(id)}">${esc(p.short || shortName(p.name))}</button></li>`).join('');
 
   const groupBlocks = GROUPS.map((g) => {
     const ids = teamsInGroup(state, g);
@@ -505,8 +512,16 @@ function playerSheet(pid) {
     $('#save', p).onclick = async () => {
       const name = $('#full', p).value.trim() || pl.name;
       const short = $('#short', p).value.trim() || shortName(name);
+      // Re-read: another phone may have edited this player since the sheet opened.
+      const prev = state.players?.[pid] ?? pl;
       closeSheet();
-      await store.update({ [`players.${pid}`]: { ...pl, name, short } });
+      const oldShort = prev.short || shortName(prev.name);
+      await store.update({ [`players.${pid}`]: { ...prev, name, short } });
+      const parts = [];
+      if (name !== prev.name) parts.push(`${prev.name} → ${name}`);
+      if (short !== oldShort) parts.push(`tên gọi tắt ${oldShort} → ${short}`);
+      // Nothing visible changed (Lưu without edits): no history entry.
+      if (parts.length) await store.log({ by: myName(), text: `Đổi tên VĐV: ${parts.join(', ')}`, path: `players.${pid}`, prev });
       toast('Đã lưu');
     };
   });
@@ -709,7 +724,7 @@ function historySheet() {
       <div class="log">
         <div class="log-text">${esc(l.text)}</div>
         <div class="log-meta"><span>${esc(when(l.at))}${l.by ? ` · ${esc(l.by)}` : ''}</span>
-          ${l.path ? `<button class="btn" style="padding:6px 12px;font-size:13px" data-restore="${i}">Khôi phục</button>` : ''}</div>
+          ${l.path ? `<button class="btn restore" data-restore="${i}">Khôi phục</button>` : ''}</div>
       </div>`).join('') : '<div class="empty">Chưa có thay đổi nào</div>'}
     <button class="btn block" style="margin-top:16px" data-close>Đóng</button>`, (p) => {
     p.querySelectorAll('[data-restore]').forEach((btn) => btn.onclick = (e) => {
@@ -787,12 +802,12 @@ function resultsCSV() {
   };
   const rows = [['Vòng', 'Trận', 'Đội 1', 'Điểm đội 1', 'Điểm đội 2', 'Đội 2', 'Người nhập', 'Giờ nhập', 'Điểm từng set']];
   for (const g of GROUPS) for (const m of groupMatches(state, g)) {
-    rows.push([`Bảng ${g}`, m.no, teamLabel(state, m.a), m.score?.a ?? '', m.score?.b ?? '', teamLabel(state, m.b), m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '', '']);
+    rows.push([`Bảng ${g}`, m.no, teamLabel(state, m.a), m.score?.a ?? '', m.score?.b ?? '', teamLabel(state, m.b), m.score?.by ?? '', m.score?.at ? fmtDateTime(m.score.at) : '', '']);
   }
   const ko = resolveKO(state);
   for (const d of KO) {
     const m = ko[d.id];
-    rows.push([m.stale ? `${m.label} (đội đã thay đổi, kiểm tra lại)` : m.label, '', m.A.teamId ? teamLabel(state, m.A.teamId) : '', m.score?.a ?? '', m.score?.b ?? '', m.B.teamId ? teamLabel(state, m.B.teamId) : '', m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '', setsText(m.score, ', ')]);
+    rows.push([m.stale ? `${m.label} (đội đã thay đổi, kiểm tra lại)` : m.label, '', m.A.teamId ? teamLabel(state, m.A.teamId) : '', m.score?.a ?? '', m.score?.b ?? '', m.B.teamId ? teamLabel(state, m.B.teamId) : '', m.score?.by ?? '', m.score?.at ? fmtDateTime(m.score.at) : '', setsText(m.score, ', ')]);
   }
   return '\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n');
 }

@@ -67,12 +67,8 @@ async function eachScreen(page, check) {
   await sheet('khung cài đặt', () => page.locator('[data-settings]').click());
 }
 
-// Tap targets already reported as bugs (separate test.fail tests below), so the sweep keeps guarding the rest.
-const KNOWN_SMALL = [
-  /^button\.gear\[/, /^button\.icon-btn\[/, // BUG-T7
-  /^button\.btn\[Khôi phục\]/, // BUG-T9
-  /^button\.linkish\[/, // BUG-T10 player names in the Teams tab
-];
+// Tap targets still reported as open bugs (separate test.fail tests below). BUG-T7, T9, T10 are fixed.
+const KNOWN_SMALL = [];
 
 for (const finished of [false, true]) {
   const phase = finished ? 'giải đã xong (có Vô địch)' : 'đang đá vòng bảng (tứ kết tạm)';
@@ -110,9 +106,8 @@ for (const finished of [false, true]) {
 }
 
 test.describe('AC16 · nút nhỏ hơn 40px', () => {
-  // BUG-T7: header gear button and the team edit / rank ▲▼ icon buttons are 38×38px.
+  // BUG-T7 (fixed): header gear button and the team edit / rank ▲▼ icon buttons are 38×38px.
   test('nút bánh răng, nút sửa đội, nút ▲▼ sửa thứ hạng ≥ 40px', async ({ page }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T7: .gear và .icon-btn 38×38px');
     await seedTournament(page);
     await tab(page, 'teams');
     const s1 = (await smallTargets(page)).filter((t) => /gear|icon-btn/.test(t));
@@ -145,17 +140,15 @@ test.describe('AC16 · nút nhỏ hơn 40px', () => {
     await quick('chung kết (3 set)');
   });
 
-  // BUG-T9: "Khôi phục" buttons in the history sheet are about 30px tall.
+  // BUG-T9 (fixed): "Khôi phục" buttons in the history sheet are about 30px tall.
   test('nút "Khôi phục" trong Lịch sử ≥ 40px', async ({ page }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T9: nút Khôi phục cao khoảng 30px');
     await seedTournament(page);
     await tapEl(page.locator('[data-history]'));
     expect((await smallTargets(page)).filter((t) => /Khôi phục/.test(t))).toEqual([]);
   });
 
-  // BUG-T10: player names in the Teams tab are buttons (open the edit sheet) only 20px tall, stacked 28px apart.
+  // BUG-T10 (fixed): player names in the Teams tab are buttons (open the edit sheet) only 20px tall, stacked 28px apart.
   test('tên VĐV trong tab Đội (bấm để sửa) ≥ 40px', async ({ page }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T10: nút tên VĐV cao 20px');
     await seedTournament(page);
     await tab(page, 'teams');
     expect((await smallTargets(page)).filter((t) => /linkish/.test(t))).toEqual([]);
