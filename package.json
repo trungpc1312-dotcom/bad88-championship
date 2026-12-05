@@ -1,0 +1,13 @@
+{
+  "name": "bad88-championship",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:logic": "node tests/logic.test.mjs",
+    "test:e2e": "playwright test",
+    "test": "node tests/logic.test.mjs && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.49.1"
+  }
+}

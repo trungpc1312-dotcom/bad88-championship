@@ -3,7 +3,7 @@ import {
   standings, groupProgress, validateScore, shortName,
   KO, resolveKO, champion, sourceLabel,
 } from './logic.js';
-import { createStore, DELETE, setWriteErrorHandler } from './store.js';
+import { createStore, DELETE, setWriteErrorHandler, IS_TEST } from './store.js';
 import { seedState, testTeams } from './seed.js';
 import { THEMES, applyTheme } from './themes.js';
 
@@ -797,7 +797,7 @@ applyTheme(new URLSearchParams(location.search).get('theme') || lsGet('bad88-the
   render();
   setInterval(() => { if (ui.tab === 'home' && $('#sheet').hidden) render(); }, 60000);
   const hadController = !!navigator.serviceWorker?.controller;
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  if (!IS_TEST && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
       reg.update().catch(() => {});
       // When a new version takes over, reload once so the new code runs.

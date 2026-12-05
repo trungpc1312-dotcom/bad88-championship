@@ -4,8 +4,13 @@ import { firebaseConfig, TOURNAMENT_ID } from './firebase-config.js';
 import { seedState } from './seed.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2';
-const LOCAL_KEY = `bad88-demo-${TOURNAMENT_ID}`;
-const LOCAL_LOG = `bad88-demo-log-${TOURNAMENT_ID}`;
+
+// Test mode (?test in the URL): never touches Firebase, uses its own local keys.
+// Used by automated tests and preview builds so real tournament data stays safe.
+export const IS_TEST = (() => { try { return new URLSearchParams(location.search).has('test'); } catch { return false; } })();
+const PREFIX = IS_TEST ? 'bad88-test' : 'bad88-demo';
+const LOCAL_KEY = `${PREFIX}-${TOURNAMENT_ID}`;
+const LOCAL_LOG = `${PREFIX}-log-${TOURNAMENT_ID}`;
 
 function setPath(obj, path, value) {
   const parts = path.split('.');
@@ -101,7 +106,7 @@ async function firebaseStore() {
 }
 
 export async function createStore() {
-  if (firebaseConfig && firebaseConfig.apiKey) {
+  if (!IS_TEST && firebaseConfig && firebaseConfig.apiKey) {
     try {
       return await firebaseStore();
     } catch (e) {
