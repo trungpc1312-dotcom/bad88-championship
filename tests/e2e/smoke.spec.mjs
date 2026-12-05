@@ -39,6 +39,7 @@ test('AC1 + AC2: nhập điểm hợp lệ và không hợp lệ', async ({ page
   await page.locator('.tab[data-tab="groups"]').click();
   await page.locator('[data-group="A"]').click();
   await page.locator('.match[data-match]').first().click();
+  await expect(page.locator('#sa')).toBeFocused(); // autofocus fires 50 ms after opening
 
   await page.locator('#sa').fill('21');
   await page.locator('#sb').fill('21');
