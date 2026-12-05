@@ -4,7 +4,7 @@ import {
   KO, resolveKO, champion, sourceLabel,
 } from './logic.js';
 import { validateSet, validateBestOf3, setsWon, setsText } from './logic.js';
-import { createStore, DELETE, setWriteErrorHandler, IS_TEST } from './store.js';
+import { createStore, DELETE, setWriteErrorHandler, setSyncErrorHandler, IS_TEST } from './store.js';
 import { seedState, testTeams } from './seed.js';
 import { THEMES, applyTheme } from './themes.js';
 
@@ -31,6 +31,8 @@ const ICON = {
 
 // ---------- helpers ----------
 function toast(msg) {
+  // Saved but not yet on the server (offline, or earlier writes still waiting): say so.
+  if (msg === 'Đã lưu kết quả' && (!navigator.onLine || pendingVisible())) msg = 'Đã lưu trên máy, chờ gửi';
   const t = $('#toast');
   t.textContent = msg;
   t.hidden = false;
@@ -342,6 +344,7 @@ function viewTeams() {
 }
 
 function render() {
+  if (!store || !stateReady) return renderWaiting();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
   const v = { home: viewHome, groups: viewGroups, bracket: viewBracket, teams: viewTeams }[ui.tab] || viewHome;
   const scrollY = window.scrollY;
@@ -839,6 +842,8 @@ function snapshot() {
 document.addEventListener('click', (e) => {
   const el = e.target.closest('button, [data-close]');
   if (!el) return;
+  if (el.dataset.retry !== undefined) return location.reload();
+  if (!store || !stateReady) return; // still loading: ignore taps until data is there
   if (el.dataset.close !== undefined) return closeSheet();
   if (el.dataset.tab) { ui.tab = el.dataset.tab; lsSet('bad88-tab', ui.tab); window.scrollTo(0, 0); return render(); }
   if (el.dataset.group) { ui.group = el.dataset.group; lsSet('bad88-group', ui.group); return render(); }
@@ -879,31 +884,95 @@ window.addEventListener('resize', () => {
 });
 
 // ---------- start ----------
+let stateReady = false; // store created and first data received
+let blocked = false; // could not reach tournament data: show "Thử lại"
+let syncPending = false;
+let pendingSince = 0;
+let syncError = false;
+const PENDING_SHOW_MS = 1000; // writes normally reach the server faster; avoid a flicker on every save
+const pendingVisible = () => syncPending && Date.now() - pendingSince >= PENDING_SHOW_MS;
+
+function renderWaiting() {
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
+  $('#view').classList.remove('wide');
+  $('#view').innerHTML = blocked
+    ? `<div class="blocker" role="alert"><p class="blocker-title">Chưa kết nối được dữ liệu giải.</p>
+        <p>Kiểm tra mạng rồi bấm Thử lại.</p><button class="btn primary block" data-retry>Thử lại</button></div>`
+    : '<div class="loading">Đang tải dữ liệu giải…</div>';
+}
+
+const modeEl = $('#mode');
+function setMode() {
+  const off = !navigator.onLine;
+  let cls; let text; let title = '';
+  if (!store || !stateReady) { cls = blocked ? 'err' : 'wait'; text = blocked ? 'Chưa kết nối' : 'Đang tải'; }
+  else if (syncError) { cls = 'err'; text = 'Lỗi kết nối'; title = 'Chưa nhận được dữ liệu mới, app đang tự thử lại'; }
+  else if (pendingVisible()) { cls = 'pending'; text = 'Chờ gửi'; title = 'Điểm đã lưu trên máy, sẽ gửi khi có mạng'; }
+  else if (off) { cls = 'off'; text = 'Mất mạng'; title = 'Điểm nhập lúc này sẽ tự gửi khi có mạng lại'; }
+  else { cls = store.mode === 'firebase' ? 'live' : 'demo'; text = store.mode === 'firebase' ? 'Trực tiếp' : 'Chế độ thử'; }
+  modeEl.className = `mode ${cls}`;
+  modeEl.textContent = text;
+  modeEl.title = title;
+}
+
+function registerSW() {
+  const hadController = !!navigator.serviceWorker?.controller;
+  if (IS_TEST || !('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
+  // Reload for a new version only when no sheet is open (never lose a score being typed),
+  // and only after the sheet has been closed for a moment so a just-saved write is stored.
+  let sheetChangedAt = 0;
+  new MutationObserver(() => { sheetChangedAt = Date.now(); }).observe($('#sheet'), { attributes: true, attributeFilter: ['hidden'] });
+  const reloadWhenIdle = () => {
+    const t = setInterval(() => {
+      if ($('#sheet').hidden && Date.now() - sheetChangedAt >= 1500) { clearInterval(t); location.reload(); }
+    }, 500);
+  };
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    reg.update().catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && hadController) { reloaded = true; reloadWhenIdle(); } });
+  }).catch(() => {});
+}
+
 applyTheme(new URLSearchParams(location.search).get('theme') || lsGet('bad88-theme', THEMES[0].id));
 (async () => {
-  store = await createStore();
-  const mode = $('#mode');
-  const setMode = () => {
-    const off = !navigator.onLine;
-    mode.className = `mode ${off ? 'off' : store.mode === 'firebase' ? 'live' : 'demo'}`;
-    mode.textContent = off ? 'Mất mạng' : store.mode === 'firebase' ? 'Trực tiếp' : 'Chế độ thử';
-    mode.title = off ? 'Điểm nhập lúc này sẽ tự gửi khi có mạng lại' : '';
-  };
   setMode();
+  render(); // loading state at once
   window.addEventListener('online', () => { setMode(); toast('Đã có mạng, đang đồng bộ'); });
   window.addEventListener('offline', () => { setMode(); toast('Mất mạng: điểm vẫn lưu, sẽ tự gửi khi có mạng'); });
+  // No data after 15 s (no network and nothing cached): say so, keep waiting in the background.
+  const slow = setTimeout(() => { if (!stateReady) { blocked = true; setMode(); render(); } }, 15000);
+  try {
+    store = await createStore();
+  } catch (e) {
+    console.warn('Không tải được Firebase', e);
+    clearTimeout(slow);
+    blocked = true;
+    setMode();
+    render();
+    registerSW(); // still install the SW so the Firebase SDK gets cached for next time
+    return;
+  }
   setWriteErrorHandler((e) => { console.error(e); toast('Không lưu được lên máy chủ, thử lại sau'); });
-  store.subscribe((s) => { state = s; if ($('#sheet').hidden) render(); });
-  store.subscribeLog((l) => { logs = l; if ($('#sheet').hidden && ui.tab === 'home') render(); });
+  setSyncErrorHandler((e) => { console.error(e); syncError = true; setMode(); toast('Lỗi kết nối dữ liệu, đang thử lại'); });
+  store.subscribe((s) => {
+    state = s;
+    syncError = false;
+    if (!stateReady) { stateReady = true; blocked = false; clearTimeout(slow); setMode(); return render(); }
+    setMode();
+    if ($('#sheet').hidden) render();
+  });
+  store.subscribeLog((l) => { logs = l; if (stateReady && $('#sheet').hidden && ui.tab === 'home') render(); });
+  let pendingTimer;
+  store.subscribePending?.((p) => {
+    if (p && !syncPending) pendingSince = Date.now();
+    syncPending = p;
+    clearTimeout(pendingTimer);
+    if (p) pendingTimer = setTimeout(setMode, PENDING_SHOW_MS + 50);
+    setMode();
+  });
+  setMode();
   render();
   setInterval(() => { if (ui.tab === 'home' && $('#sheet').hidden) render(); }, 60000);
-  const hadController = !!navigator.serviceWorker?.controller;
-  if (!IS_TEST && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
-      reg.update().catch(() => {});
-      // When a new version takes over, reload once so the new code runs.
-      let reloaded = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && hadController) { reloaded = true; location.reload(); } });
-    }).catch(() => {});
-  }
+  registerSW();
 })();

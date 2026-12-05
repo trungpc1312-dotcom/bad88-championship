@@ -296,3 +296,14 @@ tr.q .rank { background: var(--gold); color: var(--on-gold); }
 .score-entry.set { margin: 2px 0 12px; }
 .score-entry.set input { font-size: 32px; padding: 6px 0; }
 .set-lbl { font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; text-transform: uppercase; letter-spacing: 1px; }
+
+/* sync states: pending writes, connection error, loading / blocking message */
+.mode.pending { color: var(--orange); }
+.mode.pending::before { background: var(--orange); }
+.mode.err { color: #E5484D; }
+.mode.err::before { background: #E5484D; }
+.loading { text-align: center; color: var(--muted); padding: 48px 16px; }
+.blocker { text-align: center; padding: 40px 16px; color: var(--cream); }
+.blocker .blocker-title { font-weight: 700; font-size: 17px; margin-bottom: 6px; }
+.blocker p { margin: 0 0 6px; }
+.blocker .btn { margin-top: 18px; }

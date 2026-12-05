@@ -18,6 +18,8 @@ Người dùng: vài người nhập điểm bằng điện thoại (iPhone + An
 
 1. **Không bao giờ ghi vào Firebase khi test.** Luôn mở app với `?test` trong URL: app dùng kho dữ liệu
    riêng trên máy (`bad88-test-*`), không tải Firebase, không đăng ký service worker.
+   Ngoại lệ duy nhất: test mở app không có `?test` nhưng chặn MỌI request ra ngoài localhost và chặn
+   service worker (xem `tests/e2e/sync.spec.mjs`), để kiểm tra màn hình "Chưa kết nối".
 2. Chỉ sửa file trong vùng được giao ở `tasks.md`. File dùng chung (`js/logic.js` API công khai,
    `js/store.js`, `spec.md`, `CLAUDE.md`) chỉ agent chính sửa, trừ khi task ghi rõ.
 3. Giữ nguyên giao diện và cách dùng hiện tại. Thay đổi giao diện chỉ khi task ghi rõ.
