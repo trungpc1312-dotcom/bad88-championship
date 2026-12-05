@@ -49,3 +49,7 @@ Người dùng: vài người nhập điểm bằng điện thoại (iPhone + An
   `reuseExistingServer` có thể chạy test nhầm sang code của worktree khác.
 - Firestore không lưu được mảng lồng mảng (`[[15,10],…]`): dùng mảng object (`[{a:15,b:10}]`).
   Chế độ `?test` không phát hiện lỗi này vì lưu trên máy → với dữ liệu mới, kiểm tra kiểu Firestore hỗ trợ.
+- Quy tắc Firestore của dự án `hcvn-badminton` dùng chung với app hcvn-badminton (`app/data`, `meta/leader`).
+  Sửa quy tắc phải giữ phần đó; bản đang chạy lưu ở `firestore.rules`.
+- Không đổi kích thước viewport trong test chạy trên iPhone Safari giả lập: WebKit mobile coi thanh tab
+  cố định là "ngoài màn hình" → test treo, không phải lỗi app.
