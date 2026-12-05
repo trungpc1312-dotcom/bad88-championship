@@ -10,7 +10,7 @@ export default defineConfig({
   timeout: 30000,
   retries: process.env.CI ? 1 : 0,
   reporter: [['list']],
-  use: { baseURL: `http://localhost:${PORT}`, locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh', ...exe },
+  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', screenshot: 'only-on-failure', locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh', ...exe },
   webServer: { command: `python3 -m http.server ${PORT}`, url: `http://localhost:${PORT}`, reuseExistingServer: true, stderr: 'ignore' },
   projects: [
     { name: 'android-360', use: { ...devices['Desktop Chrome'], ...phone(360, 780), ...exe } },
