@@ -307,3 +307,9 @@ tr.q .rank { background: var(--gold); color: var(--on-gold); }
 .blocker .blocker-title { font-weight: 700; font-size: 17px; margin-bottom: 6px; }
 .blocker p { margin: 0 0 6px; }
 .blocker .btn { margin-top: 18px; }
+/* Điểm loại trực tiếp không còn khớp đội (BUG-R1) */
+.ko-stale { display: block; color: var(--orange); font-size: 10.5px; font-weight: 700; line-height: 1.25; margin-top: 2px; }
+.match .ko-stale { text-align: center; max-width: 96px; }
+.bcard.final .ko-stale { color: var(--on-gold); }
+.recent b small.sets { display: block; font-size: 10.5px; font-weight: 600; color: var(--muted); text-align: right; }
+.ko-stale-box { color: var(--orange); }

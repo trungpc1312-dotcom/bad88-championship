@@ -181,13 +181,14 @@ test('R17: xóa đội thì bỏ lựa chọn tay ở nhánh đấu, khôi phụ
 
   await page.locator('.tab[data-tab="bracket"]').click();
   await page.locator('[data-ko="QF1"]').click();
-  await page.locator('#oa').selectOption('t10');
+  // t11 = C3 (chưa vào tứ kết nào): BUG-R2 chặn chọn đội đang ở trận tứ kết khác.
+  await page.locator('#oa').selectOption('t11');
   await page.locator('#teams').click();
   await expect(page.locator('#toast')).toContainText('Đã lưu đội');
-  expect((await readState(page)).ko.QF1.a).toBe('t10');
+  expect((await readState(page)).ko.QF1.a).toBe('t11');
 
   await page.locator('.tab[data-tab="teams"]').click();
-  await page.locator('[data-edit-team="t10"]').click();
+  await page.locator('[data-edit-team="t11"]').click();
   await page.locator('#del').click();
   await expect(page.locator('.sheet-panel .sub')).toContainText('lựa chọn tay');
   await page.locator('#yes').click();
@@ -205,7 +206,7 @@ test('R17: xóa đội thì bỏ lựa chọn tay ở nhánh đấu, khôi phụ
   await page.locator('#yes').click();
   await expect(page.locator('#toast')).toContainText('Đã khôi phục');
   const s = await readState(page);
-  expect(s.teams.t10).toBeTruthy();
-  expect(s.ko.QF1.a).toBe('t10');
+  expect(s.teams.t11).toBeTruthy();
+  expect(s.ko.QF1.a).toBe('t11');
   expect(errors).toEqual([]);
 });

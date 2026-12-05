@@ -24,7 +24,7 @@ export function scoreFor(scores, a, b) {
 export function shortName(fullName) {
   const clean = String(fullName || '').replace(/\(.*?\)/g, '').trim();
   const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2 && /^thị$/i.test(parts.at(-2))) return parts.at(-1);
+  if (parts.length >= 2 && /^thị$/i.test(parts[parts.length - 2])) return parts[parts.length - 1];
   return parts.slice(-2).join(' ') || clean;
 }
 
@@ -94,7 +94,7 @@ export function standings(state, g) {
   list.forEach((r) => (r.diff = r.pf - r.pa));
 
   const byPts = {};
-  list.forEach((r) => (byPts[r.pts] ??= []).push(r));
+  list.forEach((r) => (byPts[r.pts] || (byPts[r.pts] = [])).push(r));
   const sorted = [];
   Object.keys(byPts).map(Number).sort((a, b) => b - a).forEach((p) => {
     const tied = byPts[p];
@@ -110,11 +110,23 @@ export function standings(state, g) {
       });
     } else tied[0].h2h = 0;
     tied.sort((x, y) => y.h2h - x.h2h || y.diff - x.diff || y.pf - x.pf || (x.id < y.id ? -1 : 1));
+    // 3+ teams partly separated by diff/points: if exactly 2 are still level, their own match decides.
+    const level = (p, q) => !!p && !!q && p.h2h === q.h2h && p.diff === q.diff && p.pf === q.pf;
+    for (let i = 0; i + 1 < tied.length; i++) {
+      const x = tied[i];
+      const y = tied[i + 1];
+      if (!level(x, y) || level(tied[i - 1], x) || level(y, tied[i + 2])) continue;
+      const hh = scoreFor(state.scores, x.id, y.id);
+      if (hh && hh.b > hh.a) { tied[i] = y; tied[i + 1] = x; }
+      i++;
+    }
+    // Still level after all that (e.g. 3 teams fully equal): team id order keeps it deterministic;
+    // BTC decides with "Sửa thứ hạng" (state.rankOverride).
     sorted.push(...tied);
   });
 
   const manual = state.rankOverride?.[g];
-  if (Array.isArray(manual) && manual.length === sorted.length && manual.every((id) => rows[id])) {
+  if (Array.isArray(manual) && manual.length === sorted.length && new Set(manual).size === sorted.length && manual.every((id) => rows[id])) {
     const order = manual.map((id) => sorted.find((r) => r.id === id));
     order.forEach((r, i) => (r.rank = i + 1));
     return { rows: order, manual: true, done: isGroupDone(state, g) };
@@ -228,7 +240,8 @@ export function resolveKO(state) {
     const [k, v] = src;
     if (k === 'W') {
       const m = out[v];
-      return { teamId: m?.winner || null, final: !!m?.winner };
+      // Final only if the previous match is decided between final teams (winner is null when stale).
+      return { teamId: m?.winner || null, final: !!m?.winner && !!m.A.final && !!m.B.final };
     }
     return qualifier(state, k, v);
   };
@@ -237,9 +250,12 @@ export function resolveKO(state) {
     const A = rec.a ? { teamId: rec.a, final: true, manual: true } : pick(m.a);
     const B = rec.b ? { teamId: rec.b, final: true, manual: true } : pick(m.b);
     const sc = rec.score && rec.score.a != null ? rec.score : null;
+    // Scores saved with teamA/teamB belong to those teams. If the slot teams changed since
+    // (group results or manual picks edited), the score is kept for display but not applied.
+    const stale = !!(sc && (sc.teamA || sc.teamB) && (sc.teamA !== A.teamId || sc.teamB !== B.teamId));
     let winner = null;
-    if (sc && A.teamId && B.teamId) winner = sc.a > sc.b ? A.teamId : B.teamId;
-    out[m.id] = { ...m, A, B, score: sc, winner };
+    if (sc && !stale && A.teamId && B.teamId) winner = sc.a > sc.b ? A.teamId : B.teamId;
+    out[m.id] = { ...m, A, B, score: sc, winner, stale };
   }
   return out;
 }
@@ -248,4 +264,23 @@ export function champion(state) {
   const f = resolveKO(state).F;
   if (!f.winner) return null;
   return { winner: f.winner, runnerUp: f.winner === f.A.teamId ? f.B.teamId : f.A.teamId };
+}
+
+// Team picks for a knockout match (oa/ob = manual team id, '' = automatic). Checks the
+// effective team of both slots and the other matches of the same round. Returns an error or null.
+export function koPickError(state, id, oa, ob) {
+  if (!oa && !ob) return null;
+  const rec = { ...(state.ko?.[id] || {}) };
+  if (oa) rec.a = oa; else delete rec.a;
+  if (ob) rec.b = ob; else delete rec.b;
+  const r = resolveKO({ ...state, ko: { ...(state.ko || {}), [id]: rec } });
+  const m = r[id];
+  const A = m.A.teamId;
+  const B = m.B.teamId;
+  if (A && A === B) return 'Hai đội phải khác nhau.';
+  for (const team of [oa, ob].filter(Boolean)) {
+    const other = KO.find((x) => x.id !== id && x.round === m.round && [r[x.id].A.teamId, r[x.id].B.teamId].includes(team));
+    if (other) return `${teamLabel(state, team)} đang ở ${other.label}.`;
+  }
+  return null;
 }
