@@ -1,0 +1,37 @@
+// Bản sao quy tắc Firestore đang chạy (dự án hcvn-badminton), publish 05/12/2026 16:52.
+// Dự án dùng chung với app hcvn-badminton (app/data, meta/leader). Sửa ở Firebase Console rồi cập nhật file này.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isLeader() {
+      return request.auth != null
+        && request.auth.token.email == "trungpc1312@gmail.com"
+        && request.auth.token.email_verified == true;
+    }
+
+    // ===== App hcvn-badminton (khôi phục như bản 27/11) =====
+    match /app/data {
+      allow read: if true;
+      allow write: if isLeader();
+    }
+    match /meta/leader {
+      allow read, write: if isLeader();
+    }
+
+    // ===== BAD88 =====
+    match /tournaments/bad88-2026 {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['info', 'players']);
+      allow update: if request.resource.data.keys().hasAll(['info', 'players'])
+                    && request.resource.data.players.size() >= 30;
+      allow delete: if false;
+
+      match /logs/{logId} {
+        allow read: if true;
+        allow create: if request.resource.data.text is string
+                      && request.resource.data.text.size() < 1000;
+        allow update, delete: if false;
+      }
+    }
+  }
+}
