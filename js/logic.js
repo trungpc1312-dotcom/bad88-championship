@@ -24,7 +24,7 @@ export function scoreFor(scores, a, b) {
 export function shortName(fullName) {
   const clean = String(fullName || '').replace(/\(.*?\)/g, '').trim();
   const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2 && /^thị$/i.test(parts.at(-2))) return parts.at(-1);
+  if (parts.length >= 2 && /^thị$/i.test(parts[parts.length - 2])) return parts[parts.length - 1];
   return parts.slice(-2).join(' ') || clean;
 }
 
@@ -94,7 +94,7 @@ export function standings(state, g) {
   list.forEach((r) => (r.diff = r.pf - r.pa));
 
   const byPts = {};
-  list.forEach((r) => (byPts[r.pts] ??= []).push(r));
+  list.forEach((r) => (byPts[r.pts] || (byPts[r.pts] = [])).push(r));
   const sorted = [];
   Object.keys(byPts).map(Number).sort((a, b) => b - a).forEach((p) => {
     const tied = byPts[p];
@@ -110,11 +110,23 @@ export function standings(state, g) {
       });
     } else tied[0].h2h = 0;
     tied.sort((x, y) => y.h2h - x.h2h || y.diff - x.diff || y.pf - x.pf || (x.id < y.id ? -1 : 1));
+    // 3+ teams partly separated by diff/points: if exactly 2 are still level, their own match decides.
+    const level = (p, q) => !!p && !!q && p.h2h === q.h2h && p.diff === q.diff && p.pf === q.pf;
+    for (let i = 0; i + 1 < tied.length; i++) {
+      const x = tied[i];
+      const y = tied[i + 1];
+      if (!level(x, y) || level(tied[i - 1], x) || level(y, tied[i + 2])) continue;
+      const hh = scoreFor(state.scores, x.id, y.id);
+      if (hh && hh.b > hh.a) { tied[i] = y; tied[i + 1] = x; }
+      i++;
+    }
+    // Still level after all that (e.g. 3 teams fully equal): team id order keeps it deterministic;
+    // BTC decides with "Sửa thứ hạng" (state.rankOverride).
     sorted.push(...tied);
   });
 
   const manual = state.rankOverride?.[g];
-  if (Array.isArray(manual) && manual.length === sorted.length && manual.every((id) => rows[id])) {
+  if (Array.isArray(manual) && manual.length === sorted.length && new Set(manual).size === sorted.length && manual.every((id) => rows[id])) {
     const order = manual.map((id) => sorted.find((r) => r.id === id));
     order.forEach((r, i) => (r.rank = i + 1));
     return { rows: order, manual: true, done: isGroupDone(state, g) };
@@ -146,21 +158,73 @@ export function qualifier(state, g, place) {
   return { teamId: row?.id || null, final: st.done };
 }
 
-export function validateScore(a, b) {
+// One set "chạm N" without deuce: the winner has exactly N points, the loser 0..N-1.
+export function validateSet(a, b, target = 21) {
   if (!Number.isInteger(a) || !Number.isInteger(b)) return 'Nhập đủ điểm hai đội.';
-  if (a < 0 || b < 0 || a > 30 || b > 30) return 'Điểm phải từ 0 đến 30.';
   if (a === b) return 'Hai đội không thể bằng điểm.';
-  if (Math.max(a, b) < 21) return 'Đội thắng phải đạt ít nhất 21 điểm.';
+  const hi = Math.max(a, b);
+  const lo = Math.min(a, b);
+  if (hi !== target || lo < 0) return `Đội thắng phải đúng ${target} điểm, đội thua từ 0 đến ${target - 1}.`;
   return null;
 }
 
+// Group stage and quarter-finals: 1 set to 21, no deuce.
+export function validateScore(a, b) {
+  return validateSet(a, b, 21);
+}
+
+// A set may be stored as {a, b} (Firestore cannot hold nested arrays) or as [a, b].
+const setPair = (s) => (Array.isArray(s) ? { a: s[0], b: s[1] } : { a: s?.a, b: s?.b });
+
+// Best of 3 sets: 2 sets when one side wins both, a 3rd set only (and always) after 1–1.
+export function validateBestOf3(sets, target = 15) {
+  if (!Array.isArray(sets) || sets.length < 2) return 'Nhập đủ điểm set 1 và set 2.';
+  if (sets.length > 3) return 'Tối đa 3 set.';
+  let wa = 0;
+  let wb = 0;
+  for (let i = 0; i < sets.length; i++) {
+    if (i === 2 && wa !== wb) return `Đã thắng ${Math.max(wa, wb)}–${Math.min(wa, wb)} sau 2 set, không nhập set 3.`;
+    const { a, b } = setPair(sets[i]);
+    const err = validateSet(a, b, target);
+    if (err) return `Set ${i + 1}: ${err}`;
+    if (a > b) wa++; else wb++;
+  }
+  if (wa === wb) return 'Hòa 1–1 sau 2 set, nhập điểm set 3.';
+  return null;
+}
+
+export function setsWon(sets) {
+  let a = 0;
+  let b = 0;
+  for (const s of sets || []) {
+    const p = setPair(s);
+    if (p.a > p.b) a++; else if (p.b > p.a) b++;
+  }
+  return { a, b };
+}
+
+// "15–10 · 12–15 · 15–9" for a best-of-3 score; '' for old single-score records.
+export function setsText(score, sep = ' · ') {
+  if (!Array.isArray(score?.sets) || !score.sets.length) return '';
+  return score.sets.map((s) => { const p = setPair(s); return `${p.a}–${p.b}`; }).join(sep);
+}
+
 // ---------- Knockout ----------
+// Quarter-finals: 1 set to 21. Semi-finals and final: best of 3 sets to 15 (spec Q2/AC20).
+// For best-of-3 matches ko[id].score = {a, b, sets, at, by} with a/b = sets won.
+const SINGLE_21 = { bestOf: 1, target: 21 };
+const BO3_15 = { bestOf: 3, target: 15 };
 export const KO = [
-  ...QUARTERS.map((q) => ({ ...q, round: 'QF' })),
-  { id: 'SF1', label: 'Bán kết 1', a: ['W', 'QF1'], b: ['W', 'QF2'], round: 'SF' },
-  { id: 'SF2', label: 'Bán kết 2', a: ['W', 'QF3'], b: ['W', 'QF4'], round: 'SF' },
-  { id: 'F', label: 'Chung kết', a: ['W', 'SF1'], b: ['W', 'SF2'], round: 'F' },
+  ...QUARTERS.map((q) => ({ ...q, round: 'QF', format: SINGLE_21 })),
+  { id: 'SF1', label: 'Bán kết 1', a: ['W', 'QF1'], b: ['W', 'QF2'], round: 'SF', format: BO3_15 },
+  { id: 'SF2', label: 'Bán kết 2', a: ['W', 'QF3'], b: ['W', 'QF4'], round: 'SF', format: BO3_15 },
+  { id: 'F', label: 'Chung kết', a: ['W', 'SF1'], b: ['W', 'SF2'], round: 'F', format: BO3_15 },
 ];
+
+export function koFormat(id) {
+  const f = KO.find((m) => m.id === id)?.format || SINGLE_21;
+  return { ...f };
+}
 
 export function sourceLabel(src) {
   const [k, v] = src;
@@ -176,7 +240,8 @@ export function resolveKO(state) {
     const [k, v] = src;
     if (k === 'W') {
       const m = out[v];
-      return { teamId: m?.winner || null, final: !!m?.winner };
+      // Final only if the previous match is decided between final teams (winner is null when stale).
+      return { teamId: m?.winner || null, final: !!m?.winner && !!m.A.final && !!m.B.final };
     }
     return qualifier(state, k, v);
   };
@@ -185,9 +250,12 @@ export function resolveKO(state) {
     const A = rec.a ? { teamId: rec.a, final: true, manual: true } : pick(m.a);
     const B = rec.b ? { teamId: rec.b, final: true, manual: true } : pick(m.b);
     const sc = rec.score && rec.score.a != null ? rec.score : null;
+    // Scores saved with teamA/teamB belong to those teams. If the slot teams changed since
+    // (group results or manual picks edited), the score is kept for display but not applied.
+    const stale = !!(sc && (sc.teamA || sc.teamB) && (sc.teamA !== A.teamId || sc.teamB !== B.teamId));
     let winner = null;
-    if (sc && A.teamId && B.teamId) winner = sc.a > sc.b ? A.teamId : B.teamId;
-    out[m.id] = { ...m, A, B, score: sc, winner };
+    if (sc && !stale && A.teamId && B.teamId) winner = sc.a > sc.b ? A.teamId : B.teamId;
+    out[m.id] = { ...m, A, B, score: sc, winner, stale };
   }
   return out;
 }
@@ -196,4 +264,23 @@ export function champion(state) {
   const f = resolveKO(state).F;
   if (!f.winner) return null;
   return { winner: f.winner, runnerUp: f.winner === f.A.teamId ? f.B.teamId : f.A.teamId };
+}
+
+// Team picks for a knockout match (oa/ob = manual team id, '' = automatic). Checks the
+// effective team of both slots and the other matches of the same round. Returns an error or null.
+export function koPickError(state, id, oa, ob) {
+  if (!oa && !ob) return null;
+  const rec = { ...(state.ko?.[id] || {}) };
+  if (oa) rec.a = oa; else delete rec.a;
+  if (ob) rec.b = ob; else delete rec.b;
+  const r = resolveKO({ ...state, ko: { ...(state.ko || {}), [id]: rec } });
+  const m = r[id];
+  const A = m.A.teamId;
+  const B = m.B.teamId;
+  if (A && A === B) return 'Hai đội phải khác nhau.';
+  for (const team of [oa, ob].filter(Boolean)) {
+    const other = KO.find((x) => x.id !== id && x.round === m.round && [r[x.id].A.teamId, r[x.id].B.teamId].includes(team));
+    if (other) return `${teamLabel(state, team)} đang ở ${other.label}.`;
+  }
+  return null;
 }

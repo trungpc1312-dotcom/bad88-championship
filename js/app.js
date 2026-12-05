@@ -3,7 +3,8 @@ import {
   standings, groupProgress, validateScore, shortName,
   KO, resolveKO, champion, sourceLabel,
 } from './logic.js';
-import { createStore, DELETE, setWriteErrorHandler } from './store.js';
+import { validateSet, validateBestOf3, setsWon, setsText, koPickError } from './logic.js';
+import { createStore, DELETE, setWriteErrorHandler, setSyncErrorHandler, IS_TEST } from './store.js';
 import { seedState, testTeams } from './seed.js';
 import { THEMES, applyTheme } from './themes.js';
 
@@ -21,6 +22,8 @@ let ui = {
 };
 
 const MAP_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Sân cầu lông T-SMASH, Đường Số 8, Thủ Đức, TP. Hồ Chí Minh');
+// Only http(s) links from the database; anything else (javascript:, data:, …) falls back to MAP_URL.
+const safeUrl = (u) => { const s = String(u ?? '').trim(); return /^https?:\/\//i.test(s) ? s : MAP_URL; };
 
 const ICON = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
@@ -30,6 +33,8 @@ const ICON = {
 
 // ---------- helpers ----------
 function toast(msg) {
+  // Saved but not yet on the server (offline, or earlier writes still waiting): say so.
+  if (msg === 'Đã lưu kết quả' && (!navigator.onLine || pendingVisible())) msg = 'Đã lưu trên máy, chờ gửi';
   const t = $('#toast');
   t.textContent = msg;
   t.hidden = false;
@@ -77,7 +82,7 @@ function viewHome() {
     if (m) next.push(m);
   }
   const ko = resolveKO(state);
-  const koReady = KO.filter((m) => !ko[m.id].score && ko[m.id].A.teamId && ko[m.id].B.teamId && ko[m.id].A.final && ko[m.id].B.final);
+  const koReady = KO.filter((m) => (!ko[m.id].score || ko[m.id].stale) && ko[m.id].A.teamId && ko[m.id].B.teamId && ko[m.id].A.final && ko[m.id].B.final);
   const koDone = KO.filter((m) => ko[m.id].score).map((m) => ko[m.id]).sort((a, b) => (b.score.at || 0) - (a.score.at || 0));
   const champ = champion(state);
 
@@ -93,7 +98,7 @@ function viewHome() {
         <div class="fact"><b>${esc(info.start)}</b><span>Thứ Bảy 19.12.2026</span></div>
         <div class="fact"><b>Đôi hỗn hợp</b><span>${esc(info.venue)}</span></div>
       </div>
-      <a class="map-link" href="${esc(info.mapUrl || MAP_URL)}" target="_blank" rel="noopener">
+      <a class="map-link" href="${esc(safeUrl(info.mapUrl))}" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
         <span><b>Sân cầu lông T-SMASH</b><small>Đường Số 8, Thủ Đức · Mở Google Maps</small></span>
       </a>
@@ -126,13 +131,13 @@ function viewHome() {
     <div class="card">
       ${koDone.slice(0, 3).map((m) => `
         <div class="recent">
-          <span><span class="tag orange">${esc(m.label)}</span> ${esc(teamLabel(state, m.A.teamId))} <span class="muted">vs</span> ${esc(teamLabel(state, m.B.teamId))}</span>
-          <b>${m.score.a}–${m.score.b}</b>
+          <span><span class="tag orange">${esc(m.label)}</span> ${esc(teamLabel(state, m.A.teamId))} <span class="muted">vs</span> ${esc(teamLabel(state, m.B.teamId))}${m.stale ? ' <span class="ko-stale">Đội đã thay đổi, kiểm tra lại</span>' : ''}</span>
+          <b>${esc(m.score.a)}–${esc(m.score.b)}${setsText(m.score) ? `<small class="sets">${esc(setsText(m.score))}</small>` : ''}</b>
         </div>`).join('')}
       ${recent.length ? recent.slice(0, 6).map((m) => `
         <div class="recent">
-          <span><span class="tag gold">${m.group}</span> ${esc(teamLabel(state, m.a))} <span class="muted">vs</span> ${esc(teamLabel(state, m.b))}</span>
-          <b>${m.score.a}–${m.score.b}</b>
+          <span><span class="tag gold">${esc(m.group)}</span> ${esc(teamLabel(state, m.a))} <span class="muted">vs</span> ${esc(teamLabel(state, m.b))}</span>
+          <b>${esc(m.score.a)}–${esc(m.score.b)}</b>
         </div>`).join('') : (koDone.length ? '' : `<div class="empty">${ICON.shuttle}<div>Chưa có trận nào kết thúc</div></div>`)}
     </div>
     <button class="btn block" style="margin-top:14px" data-history>Lịch sử thay đổi${logs.length ? ` (${logs.length})` : ''}</button>`;
@@ -144,17 +149,18 @@ function koCard(m) {
   const b = m.B.teamId;
   const name = (side, src) => side.teamId
     ? `${esc(teamLabel(state, side.teamId))}${!side.final ? ' <span class="tag orange">tạm</span>' : ''}${side.manual ? ' <span class="tag">sửa tay</span>' : ''}`
-    : `<span class="muted">${sourceLabel(src)}</span>`;
-  const aw = s && m.winner === a;
-  const bw = s && m.winner === b;
+    : `<span class="muted">${esc(sourceLabel(src))}</span>`;
+  const aw = s && m.winner && m.winner === a;
+  const bw = s && m.winner && m.winner === b;
+  const res = s && !m.stale;
   return `
-    <button class="match ko ${s ? 'done' : ''} ${m.round === 'F' ? 'final' : ''}" data-ko="${m.id}">
-      <span class="side ${s ? (aw ? 'win' : 'lose') : ''}">${name(m.A, m.a)}</span>
+    <button class="match ko ${s ? 'done' : ''} ${m.round === 'F' ? 'final' : ''}" data-ko="${esc(m.id)}">
+      <span class="side ${res ? (aw ? 'win' : 'lose') : ''}">${name(m.A, m.a)}</span>
       <span class="mid">
         <span class="no">${esc(m.label)}</span>
-        ${s ? `<span class="score">${s.a}–${s.b}</span>` : (a && b ? '<span class="enter">Nhập điểm</span>' : '<span class="no">Chờ</span>')}
+        ${s ? `<span class="score">${esc(s.a)}–${esc(s.b)}</span>${setsText(s) ? `<span class="sets">${esc(setsText(s))}</span>` : ''}${m.stale ? '<span class="ko-stale">Đội đã thay đổi, kiểm tra lại</span>' : ''}` : (a && b ? '<span class="enter">Nhập điểm</span>' : '<span class="no">Chờ</span>')}
       </span>
-      <span class="side r ${s ? (bw ? 'win' : 'lose') : ''}">${name(m.B, m.b)}</span>
+      <span class="side r ${res ? (bw ? 'win' : 'lose') : ''}">${name(m.B, m.b)}</span>
     </button>`;
 }
 
@@ -163,11 +169,11 @@ function matchCard(m) {
   const aw = s && s.a > s.b;
   const bw = s && s.b > s.a;
   return `
-    <button class="match ${s ? 'done' : ''}" data-match="${m.a}|${m.b}|${m.group}">
+    <button class="match ${s ? 'done' : ''}" data-match="${esc(m.a)}|${esc(m.b)}|${esc(m.group)}">
       <span class="side ${s ? (aw ? 'win' : 'lose') : ''}">${esc(teamLabel(state, m.a))}</span>
       <span class="mid">
-        <span class="no">Bảng ${m.group} · Trận ${m.no}</span>
-        ${s ? `<span class="score">${s.a}–${s.b}</span>` : '<span class="enter">Nhập điểm</span>'}
+        <span class="no">Bảng ${esc(m.group)} · Trận ${esc(m.no)}</span>
+        ${s ? `<span class="score">${esc(s.a)}–${esc(s.b)}</span>` : '<span class="enter">Nhập điểm</span>'}
       </span>
       <span class="side r ${s ? (bw ? 'win' : 'lose') : ''}">${esc(teamLabel(state, m.b))}</span>
     </button>`;
@@ -185,31 +191,31 @@ function viewGroups() {
   if (!st.rows.length) {
     return `<div class="seg">${seg}</div>
       <div class="card" style="margin-top:14px"><div class="empty">${ICON.shuttle}
-      <div>Bảng ${g} chưa có đội.</div><div class="small" style="margin-top:6px">Nhập kết quả bốc thăm ở tab <b>Đội</b>.</div></div></div>`;
+      <div>Bảng ${esc(g)} chưa có đội.</div><div class="small" style="margin-top:6px">Nhập kết quả bốc thăm ở tab <b>Đội</b>.</div></div></div>`;
   }
 
   return `
     <div class="seg">${seg}</div>
-    <h2>Bảng xếp hạng ${g}${st.done ? ' · <span class="tag gold">Đã xong</span>' : ''}</h2>
+    <h2>Bảng xếp hạng ${esc(g)}${st.done ? ' · <span class="tag gold">Đã xong</span>' : ''}</h2>
     <div class="card">
       <table class="st">
         <thead><tr><th>#</th><th>Đội</th><th>Tr</th><th>T</th><th>B</th><th>HS</th><th>Đ</th></tr></thead>
         <tbody>
           ${st.rows.map((r) => `
             <tr class="${r.rank <= 2 ? 'q' : ''}">
-              <td><span class="rank">${r.rank}</span></td>
+              <td><span class="rank">${esc(r.rank)}</span></td>
               <td class="team">${esc(teamLabel(state, r.id))}</td>
-              <td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td>
-              <td>${r.diff > 0 ? '+' : ''}${r.diff}</td>
-              <td class="pts">${r.pts}</td>
+              <td>${esc(r.played)}</td><td>${esc(r.won)}</td><td>${esc(r.lost)}</td>
+              <td>${r.diff > 0 ? '+' : ''}${esc(r.diff)}</td>
+              <td class="pts">${esc(r.pts)}</td>
             </tr>`).join('')}
         </tbody>
       </table>
       <div class="legend"><span class="rank"></span> Nhất, Nhì vào tứ kết · Bằng điểm xét đối đầu, rồi hiệu số</div>
       ${st.manual ? '<div class="small" style="color:var(--orange);margin-top:6px">Thứ hạng đang được sửa tay.</div>' : ''}
-      <button class="btn block" style="margin-top:12px;padding:10px" data-rank="${g}">Sửa thứ hạng</button>
+      <button class="btn block" style="margin-top:12px;padding:10px" data-rank="${esc(g)}">Sửa thứ hạng</button>
     </div>
-    <h2>Các trận bảng ${g} (${ms.filter((m) => m.score).length}/${ms.length})</h2>
+    <h2>Các trận bảng ${esc(g)} (${ms.filter((m) => m.score).length}/${ms.length})</h2>
     ${ms.map(matchCard).join('')}`;
 }
 
@@ -218,14 +224,16 @@ function bracketCard(m) {
   const line = (side, src, val) => {
     const won = s && m.winner && m.winner === side.teamId;
     const name = side.teamId
-      ? `<span class="nm ${!side.final ? 'tmp' : ''}">${esc(teamLabel(state, side.teamId))}</span>`
-      : `<span class="nm src">${sourceLabel(src).replace(/^(Nhất|Nhì) /, '$1 bảng ')}</span>`;
-    return `<div class="bt ${s ? (won ? 'win' : 'lose') : ''}">${name}${s ? `<b>${val}</b>` : ''}</div>`;
+      ? `<span class="nm ${!side.final ? 'tmp' : ''}">${esc(teamLabel(state, side.teamId))}</span>${!side.final ? '<span class="tag orange">tạm</span>' : ''}`
+      : `<span class="nm src">${esc(sourceLabel(src).replace(/^(Nhất|Nhì) /, '$1 bảng '))}</span>`;
+    return `<div class="bt ${s && !m.stale ? (won ? 'win' : 'lose') : ''}">${name}${s ? `<b>${esc(val)}</b>` : ''}</div>`;
   };
   const label = m.label;
-  return `<button class="bcard ${m.round === 'F' ? 'final' : ''}" data-ko="${m.id}">
+  return `<button class="bcard ${m.round === 'F' ? 'final' : ''}" data-ko="${esc(m.id)}">
     <div class="bl">${esc(label)}</div>
     ${line(m.A, m.a, s?.a)}${line(m.B, m.b, s?.b)}
+    ${setsText(s) ? `<div class="sets">${esc(setsText(s))}</div>` : ''}
+    ${m.stale ? '<div class="ko-stale">Đội đã thay đổi, kiểm tra lại</div>' : ''}
   </button>`;
 }
 
@@ -244,6 +252,7 @@ function champBlock() {
 function viewBracketVertical() {
   const ko = resolveKO(state);
   const c = (id) => bracketCard(ko[id]);
+  const tmp = KO.some((m) => [ko[m.id].A, ko[m.id].B].some((x) => x.teamId && !x.final));
   return `
     <h2>Sơ đồ vòng chung kết</h2>
     <div class="vb">
@@ -257,6 +266,7 @@ function viewBracketVertical() {
       <div class="vjoin up"></div>
       <div class="vrow two">${c('QF3')}${c('QF4')}</div>
     </div>
+    ${tmp ? '<div class="small muted vlegend"><span class="tag orange">tạm</span> = vòng bảng chưa xong, có thể đổi</div>' : ''}
     <div class="small muted" style="margin:12px 4px 0;text-align:center">Chạm vào trận để nhập điểm hoặc đổi đội.</div>
     ${champBlock()}`;
 }
@@ -299,7 +309,7 @@ function viewTeams() {
   const used = new Set(Object.values(teams).flatMap((t) => [t.p1, t.p2]));
   const players = Object.entries(state.players || {});
   const list = (n) => players.filter(([, p]) => p.list === n)
-    .map(([id, p]) => `<li class="${used.has(id) ? 'used' : ''}"><button class="linkish" data-player="${id}" style="all:unset;cursor:pointer">${esc(p.short || shortName(p.name))}</button></li>`).join('');
+    .map(([id, p]) => `<li class="${used.has(id) ? 'used' : ''}"><button class="linkish" data-player="${esc(id)}" style="all:unset;cursor:pointer">${esc(p.short || shortName(p.name))}</button></li>`).join('');
 
   const groupBlocks = GROUPS.map((g) => {
     const ids = teamsInGroup(state, g);
@@ -308,10 +318,10 @@ function viewTeams() {
       ${ids.length ? ids.map((id) => {
         const t = teams[id];
         return `<div class="team-row">
-          <span class="gbadge">${g}${t.order ?? ''}</span>
+          <span class="gbadge">${g}${esc(t.order)}</span>
           <div class="names"><b>${esc(teamLabel(state, id))}</b>
           <span>${esc(state.players[t.p1]?.name)} · ${esc(state.players[t.p2]?.name)}</span></div>
-          <button class="icon-btn" data-edit-team="${id}" aria-label="Sửa đội">${ICON.edit}</button>
+          <button class="icon-btn" data-edit-team="${esc(id)}" aria-label="Sửa đội">${ICON.edit}</button>
         </div>`;
       }).join('') : '<div class="muted small" style="padding-top:8px">Chưa có đội</div>'}
     </div>`;
@@ -340,6 +350,7 @@ function viewTeams() {
 }
 
 function render() {
+  if (!store || !stateReady) return renderWaiting();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
   const v = { home: viewHome, groups: viewGroups, bracket: viewBracket, teams: viewTeams }[ui.tab] || viewHome;
   const scrollY = window.scrollY;
@@ -354,13 +365,13 @@ function scoreSheet(a, b, g) {
   const la = teamLabel(state, a);
   const lb = teamLabel(state, b);
   openSheet(`
-    <h3>Bảng ${g}</h3>
+    <h3>Bảng ${esc(g)}</h3>
     <div class="sub">1 set, chạm 21</div>
     <div class="score-entry">
-      <div><label for="sa">${esc(la)}</label><input id="sa" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? sc.a : ''}">
+      <div><label for="sa">${esc(la)}</label><input id="sa" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? esc(sc.a) : ''}">
         <div class="quick"><button data-q="sa">21</button></div></div>
       <div class="dash">–</div>
-      <div><label for="sb">${esc(lb)}</label><input id="sb" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? sc.b : ''}">
+      <div><label for="sb">${esc(lb)}</label><input id="sb" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? esc(sc.b) : ''}">
         <div class="quick"><button data-q="sb">21</button></div></div>
     </div>
     <label class="field"><span>Người nhập</span><input id="by" value="${esc(myName())}" placeholder="Tên bạn (không bắt buộc)"></label>
@@ -373,7 +384,9 @@ function scoreSheet(a, b, g) {
     ${sc?.at ? `<div class="small muted" style="margin-top:12px;text-align:center">Nhập lúc ${fmtTime(sc.at)}${sc.by ? ` bởi ${esc(sc.by)}` : ''}</div>` : ''}
   `, (p) => {
     p.querySelectorAll('[data-q]').forEach((btn) => btn.onclick = () => { $(`#${btn.dataset.q}`, p).value = 21; });
-    if (!sc) setTimeout(() => $('#sa', p).focus(), 50);
+    // The sheet may be closed or replaced within these 50 ms (BUG-T12): focus only this sheet's box.
+    const saBox = $('#sa', p);
+    if (!sc) setTimeout(() => { if (saBox && saBox.isConnected && !$('#sheet').hidden) saBox.focus(); }, 50);
     const key = matchKey(a, b);
     const prev = state.scores?.[key] ?? null;
     $('#save', p).onclick = async () => {
@@ -409,7 +422,7 @@ function teamSheet(teamId) {
   const used = new Set(Object.entries(teams).filter(([id]) => id !== teamId).flatMap(([, x]) => [x.p1, x.p2]));
   const opts = (n, cur) => Object.entries(state.players)
     .filter(([id, p]) => p.list === n && (!used.has(id) || id === cur))
-    .map(([id, p]) => `<option value="${id}" ${id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+    .map(([id, p]) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
   const defGroup = t?.group || GROUPS.find((g) => teamsInGroup(state, g).length < (g === 'D' ? 5 : 4)) || 'A';
   openSheet(`
     <h3>${t ? 'Sửa đội' : 'Thêm đội'}</h3>
@@ -418,7 +431,7 @@ function teamSheet(teamId) {
     <label class="field"><span>VĐV danh sách 2</span><select id="p2"><option value="">Chọn VĐV</option>${opts(2, t?.p2)}</select></label>
     <div class="row">
       <label class="field"><span>Bảng</span><select id="grp">${GROUPS.map((g) => `<option ${g === defGroup ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
-      <label class="field"><span>Số thứ tự trong bảng</span><input id="ord" inputmode="numeric" value="${t?.order ?? ''}" placeholder="Tự động"></label>
+      <label class="field"><span>Số thứ tự trong bảng</span><input id="ord" inputmode="numeric" value="${esc(t?.order)}" placeholder="Tự động"></label>
     </div>
     <div class="err" id="err"></div>
     <div class="stack">
@@ -431,20 +444,51 @@ function teamSheet(teamId) {
       const p2 = $('#p2', p).value;
       const group = $('#grp', p).value;
       if (!p1 || !p2) { $('#err', p).textContent = 'Chọn đủ 2 VĐV.'; return; }
+      // Re-check against the CURRENT state: another phone may have changed teams
+      // since this sheet was opened (the option lists above can be stale).
+      const err = (msg) => { $('#err', p).textContent = msg; };
+      const nowTeams = state.teams || {};
+      const curT = teamId ? nowTeams[teamId] ?? null : null;
+      if (teamId && !curT) return err('Đội này vừa bị xóa trên máy khác. Đóng và mở lại.');
+      if (!state.players?.[p1] || !state.players?.[p2]) return err('VĐV không còn trong danh sách.');
+      const others = Object.entries(nowTeams).filter(([id]) => id !== teamId).map(([, x]) => x);
+      if (others.length >= 17) return err('Đã đủ 17 đội, không thêm được nữa.');
+      const cap = group === 'D' ? 5 : 4;
+      if (others.filter((x) => x.group === group).length >= cap) return err(`Bảng ${group} đã đủ ${cap} đội.`);
+      const taken = new Set(others.flatMap((x) => [x.p1, x.p2]));
+      const dup = [p1, p2].find((pid) => taken.has(pid));
+      if (dup) return err(`VĐV ${state.players[dup].name} đã ở đội khác.`);
       let order = parseInt($('#ord', p).value, 10);
       if (!Number.isInteger(order)) {
-        order = t && t.group === group ? t.order : teamsInGroup(state, group).length + 1;
+        order = curT && curT.group === group ? curT.order : teamsInGroup(state, group).length + 1;
       }
       const id = teamId || `t${Date.now().toString(36)}`;
       closeSheet();
       await store.update({ [`teams.${id}`]: { p1, p2, group, order } });
-      await store.log({ by: myName(), text: `${t ? 'Sửa' : 'Thêm'} đội bảng ${group}: ${state.players[p1].name} – ${state.players[p2].name}`, path: `teams.${id}`, prev: t ?? null });
+      await store.log({ by: myName(), text: `${t ? 'Sửa' : 'Thêm'} đội bảng ${group}: ${state.players[p1].name} – ${state.players[p2].name}`, path: `teams.${id}`, prev: curT });
       toast(t ? 'Đã lưu đội' : 'Đã thêm đội');
     };
     const del = $('#del', p);
-    if (del) del.onclick = () => confirmSheet('Xóa đội này? Điểm các trận của đội sẽ không còn tính.', async () => {
-      await store.update({ [`teams.${teamId}`]: DELETE });
-      await store.log({ by: myName(), text: `Xóa đội ${teamLabel(state, teamId)}`, path: `teams.${teamId}`, prev: t });
+    if (del) del.onclick = () => confirmSheet('Xóa đội này? Điểm các trận của đội sẽ không còn tính. Các lựa chọn tay liên quan (đội trong nhánh đấu, thứ hạng sửa tay) sẽ được xóa.', async () => {
+      const curT = state.teams?.[teamId];
+      if (!curT) { toast('Đội này đã bị xóa'); return; }
+      // Same update: drop manual KO picks and manual rankings that reference this team,
+      // and keep their old values in the history entry so "Khôi phục" brings them back.
+      const patch = { [`teams.${teamId}`]: DELETE };
+      const also = [];
+      for (const [kid, rec] of Object.entries(state.ko || {})) {
+        for (const side of ['a', 'b']) {
+          if (rec?.[side] === teamId) { patch[`ko.${kid}.${side}`] = DELETE; also.push({ path: `ko.${kid}.${side}`, prev: teamId }); }
+        }
+      }
+      for (const [g, ord] of Object.entries(state.rankOverride || {})) {
+        if (Array.isArray(ord) && ord.includes(teamId)) { patch[`rankOverride.${g}`] = DELETE; also.push({ path: `rankOverride.${g}`, prev: ord }); }
+      }
+      const label = teamLabel(state, teamId);
+      await store.update(patch);
+      const entry = { by: myName(), text: `Xóa đội ${label}`, path: `teams.${teamId}`, prev: curT };
+      if (also.length) entry.also = also;
+      await store.log(entry);
       toast('Đã xóa đội');
     });
   });
@@ -474,61 +518,133 @@ function koSheet(id) {
   const sc = m.score;
   const a = m.A.teamId;
   const b = m.B.teamId;
+  const fmt = m.format || { bestOf: 1, target: 21 };
+  const bo3 = fmt.bestOf === 3;
+  const T = fmt.target;
   const teamOpts = (cur) => `<option value="">Tự động</option>` + GROUPS.flatMap((g) => teamsInGroup(state, g))
-    .map((t) => `<option value="${t}" ${t === cur ? 'selected' : ''}>${state.teams[t].group} · ${esc(teamLabel(state, t))}</option>`).join('');
+    .map((t) => `<option value="${esc(t)}" ${t === cur ? 'selected' : ''}>${esc(state.teams[t].group)} · ${esc(teamLabel(state, t))}</option>`).join('');
+  const num = () => 'inputmode="numeric" pattern="[0-9]*" maxlength="2"';
+  const ready = !!(a && b && m.A.final && m.B.final);
+  const stale = !!m.stale;
+  const old = sc?.sets?.length && !stale ? sc.sets : [];
+  const setVal = (i, k) => (old[i] ? esc(Array.isArray(old[i]) ? old[i][k === 'a' ? 0 : 1] : old[i][k]) : '');
+  const entry = bo3 ? `
+    <div class="score-entry set-head">
+      <div><label>${esc(teamLabel(state, a))}</label></div><div class="dash"></div><div><label>${esc(teamLabel(state, b))}</label></div>
+    </div>
+    ${[0, 1, 2].map((i) => `
+    <div class="set-row" data-set="${i}">
+      <div class="set-lbl">Set ${i + 1}</div>
+      <div class="score-entry set">
+        <div><input id="s${i}a" aria-label="Set ${i + 1} ${esc(teamLabel(state, a))}" ${num()} value="${setVal(i, 'a')}">
+          <div class="quick"><button data-q="s${i}a">${T}</button></div></div>
+        <div class="dash">–</div>
+        <div><input id="s${i}b" aria-label="Set ${i + 1} ${esc(teamLabel(state, b))}" ${num()} value="${setVal(i, 'b')}">
+          <div class="quick"><button data-q="s${i}b">${T}</button></div></div>
+      </div>
+    </div>`).join('')}
+    ${sc && !stale && !old.length ? `<div class="small muted" style="margin-bottom:8px">Tỉ số cũ (1 tỉ số): ${esc(sc.a)}–${esc(sc.b)}</div>` : ''}` : `
+    <div class="score-entry">
+      <div><label for="sa">${esc(teamLabel(state, a))}</label><input id="sa" ${num()} value="${sc && !stale ? esc(sc.a) : ''}">
+        <div class="quick"><button data-q="sa">${T}</button></div></div>
+      <div class="dash">–</div>
+      <div><label for="sb">${esc(teamLabel(state, b))}</label><input id="sb" ${num()} value="${sc && !stale ? esc(sc.b) : ''}">
+        <div class="quick"><button data-q="sb">${T}</button></div></div>
+    </div>`;
   openSheet(`
     <h3>${esc(m.label)}</h3>
-    <div class="sub">1 set, chạm 21</div>
-    ${a && b ? `
-    <div class="score-entry">
-      <div><label for="sa">${esc(teamLabel(state, a))}</label><input id="sa" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? sc.a : ''}">
-        <div class="quick"><button data-q="sa">21</button></div></div>
-      <div class="dash">–</div>
-      <div><label for="sb">${esc(teamLabel(state, b))}</label><input id="sb" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? sc.b : ''}">
-        <div class="quick"><button data-q="sb">21</button></div></div>
-    </div>
-    ${!m.A.final || !m.B.final ? '<div class="banner">Vòng bảng chưa xong, đội ở trận này có thể còn thay đổi.</div>' : ''}
+    <div class="sub">${bo3 ? `3 set, chạm ${T} · thắng 2 set là thắng trận` : `1 set, chạm ${T}`}</div>
+    ${stale ? `<div class="banner ko-stale-box">Đội đã thay đổi sau khi nhập điểm — kiểm tra lại.
+      Điểm đã lưu: ${esc(sc.teamA ? teamLabel(state, sc.teamA) : '?')} ${esc(sc.a)}–${esc(sc.b)}${setsText(sc) ? ` (${esc(setsText(sc, ', '))})` : ''} ${esc(sc.teamB ? teamLabel(state, sc.teamB) : '?')}.
+      Xóa kết quả hoặc nhập lại.</div>` : ''}
+    ${ready ? `
+    ${entry}
     <label class="field"><span>Người nhập</span><input id="by" value="${esc(myName())}" placeholder="Tên bạn (không bắt buộc)"></label>
-    <div class="err" id="err"></div>
+    <div class="err" id="err"></div>` : `<div class="banner">${a && b ? 'Chờ xác định đội (vòng trước chưa xong). BTC có thể chọn đội tay.' : 'Chưa đủ hai đội. Đội sẽ tự điền khi có kết quả trận trước, hoặc chọn tay bên dưới.'}</div>`}
+    ${ready || sc ? `
     <div class="stack">
-      <button class="btn primary block" id="save">Lưu kết quả</button>
+      ${ready ? '<button class="btn primary block" id="save">Lưu kết quả</button>' : ''}
       ${sc ? '<button class="btn danger block" id="clear">Xóa kết quả trận này</button>' : ''}
-    </div>` : '<div class="banner">Chưa đủ hai đội. Đội sẽ tự điền khi có kết quả trận trước, hoặc chọn tay bên dưới.</div>'}
+    </div>` : ''}
     <h2 style="margin-top:20px">Đổi đội (khi cần)</h2>
-    <label class="field"><span>${sourceLabel(m.a)}</span><select id="oa">${teamOpts(rec.a)}</select></label>
-    <label class="field"><span>${sourceLabel(m.b)}</span><select id="ob">${teamOpts(rec.b)}</select></label>
+    <label class="field"><span>${esc(sourceLabel(m.a))}</span><select id="oa">${teamOpts(rec.a)}</select></label>
+    <label class="field"><span>${esc(sourceLabel(m.b))}</span><select id="ob">${teamOpts(rec.b)}</select></label>
+    <div class="err" id="perr"></div>
     <div class="stack">
       <button class="btn block" id="teams">Lưu đội</button>
       <button class="btn block" data-close>Đóng</button>
     </div>`, (p) => {
-    p.querySelectorAll('[data-q]').forEach((btn) => btn.onclick = () => { $(`#${btn.dataset.q}`, p).value = 21; });
+    const val = (sel) => parseInt($(sel, p).value, 10);
+    const readSet = (i) => ({ a: val(`#s${i}a`), b: val(`#s${i}b`) });
+    const set3 = bo3 ? $('.set-row[data-set="2"]', p) : null;
+    // Set 3 only after 1–1 in the first two sets.
+    const refresh = () => {
+      if (!set3) return;
+      const won = [readSet(0), readSet(1)].map((x) => (validateSet(x.a, x.b, T) ? 0 : x.a > x.b ? 1 : -1));
+      const show = won[0] !== 0 && won[1] !== 0 && won[0] !== won[1];
+      set3.hidden = !show;
+      set3.querySelectorAll('input, button').forEach((el) => (el.disabled = !show));
+    };
+    if (bo3) {
+      refresh();
+      p.querySelectorAll('.set-row input').forEach((inp) => inp.addEventListener('input', refresh));
+    }
+    p.querySelectorAll('[data-q]').forEach((btn) => btn.onclick = () => { $(`#${btn.dataset.q}`, p).value = T; refresh(); });
     const save = $('#save', p);
     if (save) save.onclick = async () => {
-      const va = parseInt($('#sa', p).value, 10);
-      const vb = parseInt($('#sb', p).value, 10);
-      const err = validateScore(va, vb);
-      if (err) { $('#err', p).textContent = err; return; }
+      let score;
+      let txt;
+      if (bo3) {
+        const sets = [readSet(0), readSet(1)];
+        if (!set3.hidden) sets.push(readSet(2));
+        const err = validateBestOf3(sets, T);
+        if (err) { $('#err', p).textContent = err; return; }
+        const w = setsWon(sets);
+        score = { a: w.a, b: w.b, sets };
+        txt = `${w.a}–${w.b} (${setsText(score, ', ')})`;
+      } else {
+        const va = val('#sa');
+        const vb = val('#sb');
+        const err = validateScore(va, vb);
+        if (err) { $('#err', p).textContent = err; return; }
+        score = { a: va, b: vb };
+        txt = `${va}–${vb}`;
+      }
       const by = $('#by', p).value.trim();
       if (by) lsSet('bad88-name', by);
+      const prevSc = rec.score ?? null;
+      const prevTxt = prevSc && prevSc.a != null ? ` (trước: ${prevSc.a}–${prevSc.b}${setsText(prevSc) ? `, ${setsText(prevSc, ', ')}` : ''})` : '';
       closeSheet();
-      await store.update({ [`ko.${id}.score`]: { a: va, b: vb, at: Date.now(), by } });
-      await store.log({ by, text: `${m.label}: ${teamLabel(state, a)} ${va}–${vb} ${teamLabel(state, b)}`, path: `ko.${id}.score`, prev: rec.score ?? null });
+      // teamA/teamB: the score belongs to these teams, not to the slot (BUG-R1).
+      await store.update({ [`ko.${id}.score`]: { ...score, teamA: a, teamB: b, at: Date.now(), by } });
+      await store.log({ by, text: `${m.label}: ${teamLabel(state, a)} ${txt} ${teamLabel(state, b)}${prevTxt}`, path: `ko.${id}.score`, prev: prevSc });
       toast('Đã lưu kết quả');
     };
     const clr = $('#clear', p);
     if (clr) clr.onclick = async () => {
+      const by = $('#by', p)?.value.trim() || myName();
       closeSheet();
       await store.update({ [`ko.${id}.score`]: DELETE });
-      await store.log({ by: myName(), text: `${m.label}: xóa kết quả`, path: `ko.${id}.score`, prev: rec.score ?? null });
+      await store.log({ by, text: `${m.label}: xóa kết quả`, path: `ko.${id}.score`, prev: rec.score ?? null });
       toast('Đã xóa kết quả');
     };
     $('#teams', p).onclick = async () => {
       const oa = $('#oa', p).value;
       const ob = $('#ob', p).value;
-      if (oa && oa === ob) { toast('Hai đội phải khác nhau'); return; }
+      const err = koPickError(state, id, oa, ob);
+      if (err) { $('#perr', p).textContent = err; return; }
+      // Write and log only the slots that changed, so restoring this entry never touches the score (BUG-R5/R21).
+      const changed = [['a', oa, m.a], ['b', ob, m.b]].filter(([k, v]) => (rec[k] || '') !== v);
+      if (!changed.length) { closeSheet(); toast('Không có thay đổi'); return; }
+      const patch = {};
+      for (const [k, v] of changed) patch[`ko.${id}.${k}`] = v || DELETE;
+      const items = changed.map(([k]) => ({ path: `ko.${id}.${k}`, prev: rec[k] ?? null }));
+      const desc = changed.map(([, v, src]) => `${sourceLabel(src)} → ${v ? teamLabel(state, v) : 'tự động'}`).join(', ');
       closeSheet();
-      await store.update({ [`ko.${id}.a`]: oa || DELETE, [`ko.${id}.b`]: ob || DELETE });
-      await store.log({ by: myName(), text: `${m.label}: đổi đội thành ${oa ? teamLabel(state, oa) : 'tự động'} – ${ob ? teamLabel(state, ob) : 'tự động'}`, path: `ko.${id}`, prev: rec });
+      await store.update(patch);
+      const entry = { by: myName(), text: `${m.label}: đổi đội ${desc}`, path: items[0].path, prev: items[0].prev };
+      if (items.length > 1) entry.also = items.slice(1);
+      await store.log(entry);
       toast('Đã lưu đội');
     };
   });
@@ -553,7 +669,7 @@ function rankSheet(g) {
   };
   const prev = state.rankOverride?.[g] ?? null;
   openSheet(`
-    <h3>Sửa thứ hạng bảng ${g}</h3>
+    <h3>Sửa thứ hạng bảng ${esc(g)}</h3>
     <div class="sub">Dùng khi BTC quyết định khác với cách tính tự động (ví dụ sau bốc thăm hoặc đánh thêm).</div>
     <div id="rl"></div>
     <div class="stack" style="margin-top:16px">
@@ -583,32 +699,45 @@ function historySheet() {
     const d = new Date(ms);
     return `${d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })} ${fmtTime(ms)}`;
   };
+  // Snapshot of the entries as rendered: `logs` can change (another phone writes) while the
+  // sheet is open, so buttons must point into this copy, not into the live array.
+  const entries = logs.slice();
   openSheet(`
     <h3>Lịch sử thay đổi</h3>
     <div class="sub">Mới nhất ở trên. Bấm "Khôi phục" để đưa mục đó về như trước lần sửa.</div>
-    ${logs.length ? logs.map((l, i) => `
+    ${entries.length ? entries.map((l, i) => `
       <div class="log">
         <div class="log-text">${esc(l.text)}</div>
-        <div class="log-meta"><span>${when(l.at)}${l.by ? ` · ${esc(l.by)}` : ''}</span>
+        <div class="log-meta"><span>${esc(when(l.at))}${l.by ? ` · ${esc(l.by)}` : ''}</span>
           ${l.path ? `<button class="btn" style="padding:6px 12px;font-size:13px" data-restore="${i}">Khôi phục</button>` : ''}</div>
       </div>`).join('') : '<div class="empty">Chưa có thay đổi nào</div>'}
     <button class="btn block" style="margin-top:16px" data-close>Đóng</button>`, (p) => {
     p.querySelectorAll('[data-restore]').forEach((btn) => btn.onclick = (e) => {
       e.stopPropagation();
-      const l = logs[Number(btn.dataset.restore)];
-      confirmSheet(`Khôi phục về trước lần sửa: "${l.text}"?`, async () => {
-        const cur = l.path.split('.').reduce((o, k) => o?.[k], state) ?? null;
-        if (l.path === '*') {
+      const l = entries[Number(btn.dataset.restore)];
+      if (!l) return;
+      const whole = l.path === '*';
+      confirmSheet(`Khôi phục về trước lần sửa: "${l.text}"?${whole ? ' Toàn bộ đội và điểm sẽ bị thay.' : ''}`, async () => {
+        if (whole) {
           const now = snapshot();
           await store.update({ ...l.prev });
           await store.log({ by: myName(), text: `Khôi phục: ${l.text}`, path: '*', prev: now });
           toast('Đã khôi phục');
           return;
         }
-        await store.update({ [l.path]: l.prev == null ? DELETE : l.prev });
-        await store.log({ by: myName(), text: `Khôi phục: ${l.text}`, path: l.path, prev: cur });
+        // An entry may carry extra paths changed in the same update (`also`, e.g. manual
+        // picks cleared when a team was deleted): restore them together.
+        const items = [{ path: l.path, prev: l.prev }, ...(Array.isArray(l.also) ? l.also : [])];
+        const getAt = (path) => path.split('.').reduce((o, k) => o?.[k], state) ?? null;
+        const now = items.map((x) => ({ path: x.path, prev: getAt(x.path) }));
+        const patch = {};
+        for (const x of items) patch[x.path] = x.prev == null ? DELETE : x.prev;
+        await store.update(patch);
+        const entry = { by: myName(), text: `Khôi phục: ${l.text}`, path: l.path, prev: now[0].prev };
+        if (now.length > 1) entry.also = now.slice(1);
+        await store.log(entry);
         toast('Đã khôi phục');
-      });
+      }, whole ? 'XOA' : undefined);
     });
   });
 }
@@ -622,7 +751,8 @@ function resultsText() {
   const koLines = KO.filter((m) => ko[m.id].A.teamId || ko[m.id].B.teamId).map((m) => {
     const x = ko[m.id];
     const n = (side, src) => (side.teamId ? teamLabel(state, side.teamId) : sourceLabel(src));
-    return `${x.label}: ${n(x.A, x.a)} ${x.score ? `${x.score.a}–${x.score.b}` : 'vs'} ${n(x.B, x.b)}`;
+    const sets = setsText(x.score, ', ');
+    return `${x.label}: ${n(x.A, x.a)} ${x.score ? `${x.score.a}–${x.score.b}` : 'vs'} ${n(x.B, x.b)}${sets ? ` (${sets})` : ''}${x.stale ? ' ⚠ đội đã thay đổi, kiểm tra lại' : ''}`;
   });
   const groupsDone = GROUPS.every((g) => !teamsInGroup(state, g).length || standings(state, g).done);
   if (koLines.length && (groupsDone || KO.some((m) => ko[m.id].score))) lines.push('', 'VÒNG LOẠI TRỰC TIẾP', ...koLines);
@@ -648,15 +778,21 @@ function download(name, text, type) {
 }
 
 function resultsCSV() {
-  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Vòng', 'Trận', 'Đội 1', 'Điểm đội 1', 'Điểm đội 2', 'Đội 2', 'Người nhập', 'Giờ nhập']];
+  // Text starting with = + - @ (or tab/CR) would run as a formula in Excel: prefix it with ' (BUG-R24).
+  // Numbers (scores, match numbers) are left as they are.
+  const q = (v) => {
+    let s = String(v ?? '');
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const rows = [['Vòng', 'Trận', 'Đội 1', 'Điểm đội 1', 'Điểm đội 2', 'Đội 2', 'Người nhập', 'Giờ nhập', 'Điểm từng set']];
   for (const g of GROUPS) for (const m of groupMatches(state, g)) {
-    rows.push([`Bảng ${g}`, m.no, teamLabel(state, m.a), m.score?.a ?? '', m.score?.b ?? '', teamLabel(state, m.b), m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '']);
+    rows.push([`Bảng ${g}`, m.no, teamLabel(state, m.a), m.score?.a ?? '', m.score?.b ?? '', teamLabel(state, m.b), m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '', '']);
   }
   const ko = resolveKO(state);
   for (const d of KO) {
     const m = ko[d.id];
-    rows.push([m.label, '', m.A.teamId ? teamLabel(state, m.A.teamId) : '', m.score?.a ?? '', m.score?.b ?? '', m.B.teamId ? teamLabel(state, m.B.teamId) : '', m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '']);
+    rows.push([m.stale ? `${m.label} (đội đã thay đổi, kiểm tra lại)` : m.label, '', m.A.teamId ? teamLabel(state, m.A.teamId) : '', m.score?.a ?? '', m.score?.b ?? '', m.B.teamId ? teamLabel(state, m.B.teamId) : '', m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '', setsText(m.score, ', ')]);
   }
   return '\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n');
 }
@@ -738,6 +874,8 @@ function snapshot() {
 document.addEventListener('click', (e) => {
   const el = e.target.closest('button, [data-close]');
   if (!el) return;
+  if (el.dataset.retry !== undefined) return location.reload();
+  if (!store || !stateReady) return; // still loading: ignore taps until data is there
   if (el.dataset.close !== undefined) return closeSheet();
   if (el.dataset.tab) { ui.tab = el.dataset.tab; lsSet('bad88-tab', ui.tab); window.scrollTo(0, 0); return render(); }
   if (el.dataset.group) { ui.group = el.dataset.group; lsSet('bad88-group', ui.group); return render(); }
@@ -778,31 +916,95 @@ window.addEventListener('resize', () => {
 });
 
 // ---------- start ----------
+let stateReady = false; // store created and first data received
+let blocked = false; // could not reach tournament data: show "Thử lại"
+let syncPending = false;
+let pendingSince = 0;
+let syncError = false;
+const PENDING_SHOW_MS = 1000; // writes normally reach the server faster; avoid a flicker on every save
+const pendingVisible = () => syncPending && Date.now() - pendingSince >= PENDING_SHOW_MS;
+
+function renderWaiting() {
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
+  $('#view').classList.remove('wide');
+  $('#view').innerHTML = blocked
+    ? `<div class="blocker" role="alert"><p class="blocker-title">Chưa kết nối được dữ liệu giải.</p>
+        <p>Kiểm tra mạng rồi bấm Thử lại.</p><button class="btn primary block" data-retry>Thử lại</button></div>`
+    : '<div class="loading">Đang tải dữ liệu giải…</div>';
+}
+
+const modeEl = $('#mode');
+function setMode() {
+  const off = !navigator.onLine;
+  let cls; let text; let title = '';
+  if (!store || !stateReady) { cls = blocked ? 'err' : 'wait'; text = blocked ? 'Chưa kết nối' : 'Đang tải'; }
+  else if (syncError) { cls = 'err'; text = 'Lỗi kết nối'; title = 'Chưa nhận được dữ liệu mới, app đang tự thử lại'; }
+  else if (pendingVisible()) { cls = 'pending'; text = 'Chờ gửi'; title = 'Điểm đã lưu trên máy, sẽ gửi khi có mạng'; }
+  else if (off) { cls = 'off'; text = 'Mất mạng'; title = 'Điểm nhập lúc này sẽ tự gửi khi có mạng lại'; }
+  else { cls = store.mode === 'firebase' ? 'live' : 'demo'; text = store.mode === 'firebase' ? 'Trực tiếp' : 'Chế độ thử'; }
+  modeEl.className = `mode ${cls}`;
+  modeEl.textContent = text;
+  modeEl.title = title;
+}
+
+function registerSW() {
+  const hadController = !!navigator.serviceWorker?.controller;
+  if (IS_TEST || !('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
+  // Reload for a new version only when no sheet is open (never lose a score being typed),
+  // and only after the sheet has been closed for a moment so a just-saved write is stored.
+  let sheetChangedAt = 0;
+  new MutationObserver(() => { sheetChangedAt = Date.now(); }).observe($('#sheet'), { attributes: true, attributeFilter: ['hidden'] });
+  const reloadWhenIdle = () => {
+    const t = setInterval(() => {
+      if ($('#sheet').hidden && Date.now() - sheetChangedAt >= 1500) { clearInterval(t); location.reload(); }
+    }, 500);
+  };
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    reg.update().catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && hadController) { reloaded = true; reloadWhenIdle(); } });
+  }).catch(() => {});
+}
+
 applyTheme(new URLSearchParams(location.search).get('theme') || lsGet('bad88-theme', THEMES[0].id));
 (async () => {
-  store = await createStore();
-  const mode = $('#mode');
-  const setMode = () => {
-    const off = !navigator.onLine;
-    mode.className = `mode ${off ? 'off' : store.mode === 'firebase' ? 'live' : 'demo'}`;
-    mode.textContent = off ? 'Mất mạng' : store.mode === 'firebase' ? 'Trực tiếp' : 'Chế độ thử';
-    mode.title = off ? 'Điểm nhập lúc này sẽ tự gửi khi có mạng lại' : '';
-  };
   setMode();
+  render(); // loading state at once
   window.addEventListener('online', () => { setMode(); toast('Đã có mạng, đang đồng bộ'); });
   window.addEventListener('offline', () => { setMode(); toast('Mất mạng: điểm vẫn lưu, sẽ tự gửi khi có mạng'); });
+  // No data after 15 s (no network and nothing cached): say so, keep waiting in the background.
+  const slow = setTimeout(() => { if (!stateReady) { blocked = true; setMode(); render(); } }, 15000);
+  try {
+    store = await createStore();
+  } catch (e) {
+    console.warn('Không tải được Firebase', e);
+    clearTimeout(slow);
+    blocked = true;
+    setMode();
+    render();
+    registerSW(); // still install the SW so the Firebase SDK gets cached for next time
+    return;
+  }
   setWriteErrorHandler((e) => { console.error(e); toast('Không lưu được lên máy chủ, thử lại sau'); });
-  store.subscribe((s) => { state = s; if ($('#sheet').hidden) render(); });
-  store.subscribeLog((l) => { logs = l; if ($('#sheet').hidden && ui.tab === 'home') render(); });
+  setSyncErrorHandler((e) => { console.error(e); syncError = true; setMode(); toast('Lỗi kết nối dữ liệu, đang thử lại'); });
+  store.subscribe((s) => {
+    state = s;
+    syncError = false;
+    if (!stateReady) { stateReady = true; blocked = false; clearTimeout(slow); setMode(); return render(); }
+    setMode();
+    if ($('#sheet').hidden) render();
+  });
+  store.subscribeLog((l) => { logs = l; if (stateReady && $('#sheet').hidden && ui.tab === 'home') render(); });
+  let pendingTimer;
+  store.subscribePending?.((p) => {
+    if (p && !syncPending) pendingSince = Date.now();
+    syncPending = p;
+    clearTimeout(pendingTimer);
+    if (p) pendingTimer = setTimeout(setMode, PENDING_SHOW_MS + 50);
+    setMode();
+  });
+  setMode();
   render();
   setInterval(() => { if (ui.tab === 'home' && $('#sheet').hidden) render(); }, 60000);
-  const hadController = !!navigator.serviceWorker?.controller;
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
-      reg.update().catch(() => {});
-      // When a new version takes over, reload once so the new code runs.
-      let reloaded = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && hadController) { reloaded = true; location.reload(); } });
-    }).catch(() => {});
-  }
+  registerSW();
 })();
