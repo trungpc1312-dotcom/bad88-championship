@@ -431,20 +431,51 @@ function teamSheet(teamId) {
       const p2 = $('#p2', p).value;
       const group = $('#grp', p).value;
       if (!p1 || !p2) { $('#err', p).textContent = 'Chọn đủ 2 VĐV.'; return; }
+      // Re-check against the CURRENT state: another phone may have changed teams
+      // since this sheet was opened (the option lists above can be stale).
+      const err = (msg) => { $('#err', p).textContent = msg; };
+      const nowTeams = state.teams || {};
+      const curT = teamId ? nowTeams[teamId] ?? null : null;
+      if (teamId && !curT) return err('Đội này vừa bị xóa trên máy khác. Đóng và mở lại.');
+      if (!state.players?.[p1] || !state.players?.[p2]) return err('VĐV không còn trong danh sách.');
+      const others = Object.entries(nowTeams).filter(([id]) => id !== teamId).map(([, x]) => x);
+      if (others.length >= 17) return err('Đã đủ 17 đội, không thêm được nữa.');
+      const cap = group === 'D' ? 5 : 4;
+      if (others.filter((x) => x.group === group).length >= cap) return err(`Bảng ${group} đã đủ ${cap} đội.`);
+      const taken = new Set(others.flatMap((x) => [x.p1, x.p2]));
+      const dup = [p1, p2].find((pid) => taken.has(pid));
+      if (dup) return err(`VĐV ${state.players[dup].name} đã ở đội khác.`);
       let order = parseInt($('#ord', p).value, 10);
       if (!Number.isInteger(order)) {
-        order = t && t.group === group ? t.order : teamsInGroup(state, group).length + 1;
+        order = curT && curT.group === group ? curT.order : teamsInGroup(state, group).length + 1;
       }
       const id = teamId || `t${Date.now().toString(36)}`;
       closeSheet();
       await store.update({ [`teams.${id}`]: { p1, p2, group, order } });
-      await store.log({ by: myName(), text: `${t ? 'Sửa' : 'Thêm'} đội bảng ${group}: ${state.players[p1].name} – ${state.players[p2].name}`, path: `teams.${id}`, prev: t ?? null });
+      await store.log({ by: myName(), text: `${t ? 'Sửa' : 'Thêm'} đội bảng ${group}: ${state.players[p1].name} – ${state.players[p2].name}`, path: `teams.${id}`, prev: curT });
       toast(t ? 'Đã lưu đội' : 'Đã thêm đội');
     };
     const del = $('#del', p);
-    if (del) del.onclick = () => confirmSheet('Xóa đội này? Điểm các trận của đội sẽ không còn tính.', async () => {
-      await store.update({ [`teams.${teamId}`]: DELETE });
-      await store.log({ by: myName(), text: `Xóa đội ${teamLabel(state, teamId)}`, path: `teams.${teamId}`, prev: t });
+    if (del) del.onclick = () => confirmSheet('Xóa đội này? Điểm các trận của đội sẽ không còn tính. Các lựa chọn tay liên quan (đội trong nhánh đấu, thứ hạng sửa tay) sẽ được xóa.', async () => {
+      const curT = state.teams?.[teamId];
+      if (!curT) { toast('Đội này đã bị xóa'); return; }
+      // Same update: drop manual KO picks and manual rankings that reference this team,
+      // and keep their old values in the history entry so "Khôi phục" brings them back.
+      const patch = { [`teams.${teamId}`]: DELETE };
+      const also = [];
+      for (const [kid, rec] of Object.entries(state.ko || {})) {
+        for (const side of ['a', 'b']) {
+          if (rec?.[side] === teamId) { patch[`ko.${kid}.${side}`] = DELETE; also.push({ path: `ko.${kid}.${side}`, prev: teamId }); }
+        }
+      }
+      for (const [g, ord] of Object.entries(state.rankOverride || {})) {
+        if (Array.isArray(ord) && ord.includes(teamId)) { patch[`rankOverride.${g}`] = DELETE; also.push({ path: `rankOverride.${g}`, prev: ord }); }
+      }
+      const label = teamLabel(state, teamId);
+      await store.update(patch);
+      const entry = { by: myName(), text: `Xóa đội ${label}`, path: `teams.${teamId}`, prev: curT };
+      if (also.length) entry.also = also;
+      await store.log(entry);
       toast('Đã xóa đội');
     });
   });
@@ -583,10 +614,13 @@ function historySheet() {
     const d = new Date(ms);
     return `${d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })} ${fmtTime(ms)}`;
   };
+  // Snapshot of the entries as rendered: `logs` can change (another phone writes) while the
+  // sheet is open, so buttons must point into this copy, not into the live array.
+  const entries = logs.slice();
   openSheet(`
     <h3>Lịch sử thay đổi</h3>
     <div class="sub">Mới nhất ở trên. Bấm "Khôi phục" để đưa mục đó về như trước lần sửa.</div>
-    ${logs.length ? logs.map((l, i) => `
+    ${entries.length ? entries.map((l, i) => `
       <div class="log">
         <div class="log-text">${esc(l.text)}</div>
         <div class="log-meta"><span>${when(l.at)}${l.by ? ` · ${esc(l.by)}` : ''}</span>
@@ -595,20 +629,30 @@ function historySheet() {
     <button class="btn block" style="margin-top:16px" data-close>Đóng</button>`, (p) => {
     p.querySelectorAll('[data-restore]').forEach((btn) => btn.onclick = (e) => {
       e.stopPropagation();
-      const l = logs[Number(btn.dataset.restore)];
-      confirmSheet(`Khôi phục về trước lần sửa: "${l.text}"?`, async () => {
-        const cur = l.path.split('.').reduce((o, k) => o?.[k], state) ?? null;
-        if (l.path === '*') {
+      const l = entries[Number(btn.dataset.restore)];
+      if (!l) return;
+      const whole = l.path === '*';
+      confirmSheet(`Khôi phục về trước lần sửa: "${l.text}"?${whole ? ' Toàn bộ đội và điểm sẽ bị thay.' : ''}`, async () => {
+        if (whole) {
           const now = snapshot();
           await store.update({ ...l.prev });
           await store.log({ by: myName(), text: `Khôi phục: ${l.text}`, path: '*', prev: now });
           toast('Đã khôi phục');
           return;
         }
-        await store.update({ [l.path]: l.prev == null ? DELETE : l.prev });
-        await store.log({ by: myName(), text: `Khôi phục: ${l.text}`, path: l.path, prev: cur });
+        // An entry may carry extra paths changed in the same update (`also`, e.g. manual
+        // picks cleared when a team was deleted): restore them together.
+        const items = [{ path: l.path, prev: l.prev }, ...(Array.isArray(l.also) ? l.also : [])];
+        const getAt = (path) => path.split('.').reduce((o, k) => o?.[k], state) ?? null;
+        const now = items.map((x) => ({ path: x.path, prev: getAt(x.path) }));
+        const patch = {};
+        for (const x of items) patch[x.path] = x.prev == null ? DELETE : x.prev;
+        await store.update(patch);
+        const entry = { by: myName(), text: `Khôi phục: ${l.text}`, path: l.path, prev: now[0].prev };
+        if (now.length > 1) entry.also = now.slice(1);
+        await store.log(entry);
         toast('Đã khôi phục');
-      });
+      }, whole ? 'XOA' : undefined);
     });
   });
 }
