@@ -36,7 +36,12 @@ async function otherPhoneWrite(context, mutate) {
 async function enterScore(page, group, index, a, b) {
   await page.locator('.tab[data-tab="groups"]').click();
   await page.locator(`[data-group="${group}"]`).click();
-  await page.locator('.match[data-match]').nth(index).click();
+  const m = page.locator('.match[data-match]').nth(index);
+  const empty = !(await m.evaluate((b) => b.classList.contains('done')));
+  await m.click();
+  // A new match focuses the first box 50 ms after opening; wait, or that focus can land in the middle of
+  // filling #sb and the typed digits go to #sa instead (flaky "Nhập đủ điểm hai đội").
+  if (empty) await expect(page.locator('#sa')).toBeFocused();
   await page.locator('#sa').fill(String(a));
   await page.locator('#sb').fill(String(b));
   await page.locator('#save').click();

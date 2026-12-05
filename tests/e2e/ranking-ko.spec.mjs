@@ -1,5 +1,5 @@
 // AC7–AC10: group standings with ties, tentative quarter-finals, knockout progression, manual overrides.
-import { test, expect, seed, tab, enterGroupScore, enterKoScore, readStandings, readBracketCard, getState, getLogs, label, allGroupScores, sc, KEY, noSideScroll, tapEl , SHOW_BUGS } from './helpers.mjs';
+import { test, expect, seed, tab, enterGroupScore, enterKoScore, readStandings, readBracketCard, getState, getLogs, label, allGroupScores, sc, KEY, noSideScroll, tapEl } from './helpers.mjs';
 
 async function playGroupA(page, games) {
   for (const [x, y, sx, sy] of games) await enterGroupScore(page, x, y, sx, sy);
@@ -81,9 +81,11 @@ test.describe('AC8: tứ kết tạm tính', () => {
     const qf3 = await readBracketCard(page, 'QF3');
     expect(qf3[0]).toMatchObject({ name: label(s, 't05'), tmp: true });
     expect(qf3[1]).toMatchObject({ name: label(s, 't02'), tmp: false });
-    // The knockout sheet warns that the teams can still change.
+    // The knockout sheet warns that the teams can still change, and score entry waits until both teams are final.
     await tapEl(page.locator('.bcard[data-ko="QF1"]'));
-    await expect(page.locator('#sheet .banner')).toContainText('Vòng bảng chưa xong');
+    await expect(page.locator('#sheet .banner')).toContainText('chưa xong');
+    await expect(page.locator('#sheet #sa')).toHaveCount(0);
+    await expect(page.locator('#sheet #save')).toHaveCount(0);
     await page.locator('#sheet [data-close]').last().click();
     // Not yet on the home screen's "ready" list.
     await tab(page, 'home');
@@ -99,10 +101,9 @@ test.describe('AC8: tứ kết tạm tính', () => {
     expect(errors).toEqual([]);
   });
 
-  // BUG-T2: on phones (vertical bracket) a tentative team is only set in italics; there is no "tạm" mark
-  // and no legend explaining the italics (the legend exists only in the ≥760px layout).
+  // BUG-T2 (fixed): on phones (vertical bracket) a tentative team was only set in italics; there was no "tạm" mark
+  // and no legend explaining the italics (the legend existed only in the ≥760px layout).
   test('trên điện thoại, đội tạm tính có chữ "tạm" (hoặc chú thích) trên sơ đồ', async ({ page, errors }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T2: sơ đồ dọc không có nhãn "tạm"');
     await seed(page, { scores: Object.fromEntries([sc('t01', 't02', 21, 10)]) });
     await tab(page, 'bracket');
     const qf1 = await readBracketCard(page, 'QF1');
@@ -110,6 +111,15 @@ test.describe('AC8: tứ kết tạm tính', () => {
     const marked = (await page.locator('.bcard[data-ko="QF1"]').innerText()).includes('tạm')
       || (await page.locator('#view').innerText()).includes('tạm tính');
     expect(marked, 'đội tạm tính phải được đánh dấu "tạm"').toBe(true);
+    // Each tentative name has its own tag, and a one-line legend explains it.
+    await expect(page.locator('.bcard[data-ko="QF1"] .bt').first().locator('.tag')).toHaveText('tạm');
+    await expect(page.locator('.vlegend')).toContainText('vòng bảng chưa xong');
+    // Once every group is finished there is no tag and no legend.
+    await seed(page, { scores: allGroupScores() });
+    await tab(page, 'bracket');
+    await expect(page.locator('.bcard[data-ko="QF1"]')).not.toContainText('tạm');
+    await expect(page.locator('.bcard .tag')).toHaveCount(0);
+    await expect(page.locator('.vlegend')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });
@@ -166,9 +176,8 @@ test.describe('AC9: nhánh loại trực tiếp', () => {
     expect(errors).toEqual([]);
   });
 
-  // BUG-T1 (tứ kết): the decided rule is 21 without deuce for quarter-finals as well.
+  // BUG-T1 (tứ kết, fixed): the decided rule is 21 without deuce for quarter-finals as well.
   test('tứ kết từ chối tỉ số có đội thắng quá 21 (Q1/Q2)', async ({ page, errors }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T1: validateScore chấp nhận 22–30 ở tứ kết');
     await seed(page, { scores: allGroupScores() });
     await tab(page, 'bracket');
     await tapEl(page.locator('.bcard[data-ko="QF1"]'));
@@ -181,10 +190,10 @@ test.describe('AC9: nhánh loại trực tiếp', () => {
     expect(errors).toEqual([]);
   });
 
-  // BUG-T3: a knockout score is stored without the teams that played it. When a group result is corrected
-  // after the quarter-final was played, the new group winner silently inherits that quarter-final result.
+  // BUG-T3 (fixed): a knockout score was stored without the teams that played it. When a group result was corrected
+  // after the quarter-final was played, the new group winner silently inherited that quarter-final result.
+  // Now the score keeps its teams; the match shows "Đội đã thay đổi, kiểm tra lại" and has no winner.
   test('sửa điểm vòng bảng sau khi đã đánh tứ kết không gán kết quả tứ kết cho đội chưa đánh', async ({ page, errors }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T3: kết quả tứ kết bị gán cho đội khác');
     const s = await seed(page, { scores: allGroupScores() });
     await enterKoScore(page, 'QF1', 21, 15); // t01 (A1) beats t06
     expect((await readBracketCard(page, 'SF1'))[0].name).toBe(label(s, 't01'));
@@ -195,6 +204,12 @@ test.describe('AC9: nhánh loại trực tiếp', () => {
     expect(qf1[0].name).toBe(label(s, 't02'));
     expect(qf1[0].win, 't02 chưa đánh tứ kết 1 nên không thể là đội thắng').toBe(false);
     expect((await readBracketCard(page, 'SF1'))[0].name, 't02 không được tự vào bán kết').not.toBe(label(s, 't02'));
+    expect(qf1.some((x) => x.win), 'không đội nào được tính thắng').toBe(false);
+    await expect(page.locator('.bcard[data-ko="QF1"] .ko-stale')).toHaveText('Đội đã thay đổi, kiểm tra lại');
+    expect((await readBracketCard(page, 'SF1'))[0].name).toBe('Thắng TK1');
+    // Home lists the match again (needs checking), with the same warning.
+    await tab(page, 'home');
+    await expect(page.locator('.match.ko[data-ko="QF1"] .ko-stale')).toHaveText('Đội đã thay đổi, kiểm tra lại');
     expect(errors).toEqual([]);
   });
 });
@@ -263,8 +278,14 @@ test.describe('AC10: sửa tay', () => {
     await page.locator('#teams').click();
     await expect(page.locator('#sheet')).toBeHidden();
     expect((await readBracketCard(page, 'SF2')).map((x) => x.name)).toEqual(['Thắng TK3', 'Thắng TK4']);
+    // The QF2 score belongs to t11–t14. Back on "Tự động" (t09–t14) it no longer counts: no winner, SF1 waits,
+    // and the match is flagged on the bracket and on the home screen so someone checks it.
+    expect((await readBracketCard(page, 'QF2')).some((x) => x.win)).toBe(false);
+    await expect(page.locator('.bcard[data-ko="QF2"] .ko-stale')).toHaveText('Đội đã thay đổi, kiểm tra lại');
+    expect((await readBracketCard(page, 'SF1'))[1].name).toBe('Thắng TK2');
     await tab(page, 'home');
-    await expect(page.locator('.match.ko[data-ko="QF2"]')).toHaveCount(0); // has a score now, so not "ready"
+    await expect(page.locator('.match.ko[data-ko="QF2"] .ko-stale')).toHaveText('Đội đã thay đổi, kiểm tra lại');
+    await expect(page.locator('.match.ko[data-ko="QF2"] .side.win')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
@@ -275,7 +296,14 @@ test.describe('AC10: sửa tay', () => {
     await page.locator('#oa').selectOption('t03');
     await page.locator('#ob').selectOption('t03');
     await page.locator('#teams').click();
-    await expect(page.locator('#toast')).toContainText('Hai đội phải khác nhau');
+    // The error is shown in the sheet, next to the team pickers.
+    await expect(page.locator('#sheet #perr')).toContainText('Hai đội phải khác nhau');
+    await expect(page.locator('#sheet')).toBeVisible();
+    // Nor a team that already plays another quarter-final (t09 = C1 is in Tứ kết 2).
+    await page.locator('#oa').selectOption('t09');
+    await page.locator('#ob').selectOption('');
+    await page.locator('#teams').click();
+    await expect(page.locator('#sheet #perr')).toContainText('Tứ kết 2');
     expect((await getState(page)).ko?.QF1).toBeUndefined();
     expect(errors).toEqual([]);
   });

@@ -107,13 +107,15 @@ test('AC19: file Excel (CSV) các trận đúng với dữ liệu', async ({ pag
   const raw = fs.readFileSync(await dl.path(), 'utf8');
   expect(raw.charCodeAt(0)).toBe(0xfeff); // BOM so Excel reads Vietnamese correctly
   const rows = raw.slice(1).split('\r\n').map((line) => [...line.matchAll(/"((?:[^"]|"")*)"/g)].map((m) => m[1].replace(/""/g, '"')));
-  expect(rows[0]).toEqual(['Vòng', 'Trận', 'Đội 1', 'Điểm đội 1', 'Điểm đội 2', 'Đội 2', 'Người nhập', 'Giờ nhập']);
+  // Last column: set scores of semi-finals/final (AC20); empty for group matches, quarter-finals and old one-score data.
+  expect(rows[0]).toEqual(['Vòng', 'Trận', 'Đội 1', 'Điểm đội 1', 'Điểm đội 2', 'Đội 2', 'Người nhập', 'Giờ nhập', 'Điểm từng set']);
   const body = rows.slice(1);
   expect(body).toHaveLength(28 + 7);
   const byLabel = Object.fromEntries(Object.keys(s.teams).map((id) => [label(s, id), id]));
   let checked = 0;
-  for (const [round, no, t1, p1, p2, t2, by, at] of body.slice(0, 28)) {
+  for (const [round, no, t1, p1, p2, t2, by, at, sets] of body.slice(0, 28)) {
     const g = round.replace('Bảng ', '');
+    expect(sets).toBe('');
     expect(GROUP_TEAMS[g]).toContain(byLabel[t1]);
     expect(GROUP_TEAMS[g]).toContain(byLabel[t2]);
     expect(Number(no)).toBeGreaterThan(0);
@@ -138,5 +140,6 @@ test('AC19: file Excel (CSV) các trận đúng với dữ liệu', async ({ pag
     ['Bán kết 2', '', L('t05'), '5', '21', L('t10'), ''],
     ['Chung kết', '', L('t06'), '21', '17', L('t10'), ''],
   ]);
+  expect(body.slice(28).map((r) => r[8])).toEqual(['', '', '', '', '', '', '']); // old one-score records: no sets
   expect(errors).toEqual([]);
 });

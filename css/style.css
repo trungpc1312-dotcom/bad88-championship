@@ -197,7 +197,7 @@ tr.q .rank { background: var(--gold); color: var(--on-gold); }
 .score-entry input:focus { outline: none; border-color: var(--gold); }
 .score-entry .dash { font-size: 28px; color: var(--muted); padding-bottom: 18px; }
 .quick { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
-.quick button { border: 0; background: var(--surface-2); border-radius: 8px; padding: 6px 10px; font-weight: 700; font-size: 13px; color: var(--cream); }
+.quick button { border: 0; background: var(--surface-2); border-radius: 8px; padding: 6px 10px; min-width: 44px; min-height: 40px; font-weight: 700; font-size: 13px; color: var(--cream); }
 
 .field { display: block; margin-bottom: 14px; }
 .field > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
@@ -283,7 +283,11 @@ tr.q .rank { background: var(--gold); color: var(--on-gold); }
 .theme-opt b { font-size: 14px; }
 .theme-opt small { font-size: 11px; }
 .theme-opt .tick { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; }
-@media (max-width: 380px) { .mode { font-size: 0; padding: 6px; gap: 0; } }
+/* ≤380px: normal states shrink to a dot; offline / waiting / error keep their words (BUG-T11) */
+@media (max-width: 380px) {
+  .mode.live, .mode.demo { font-size: 0; padding: 6px; gap: 0; }
+  .mode { font-size: 11px; padding: 4px 8px; gap: 4px; }
+}
 
 /* Bracket: vertical */
 .vb { display: flex; flex-direction: column; align-items: stretch; }
@@ -327,3 +331,7 @@ tr.q .rank { background: var(--gold); color: var(--on-gold); }
 .bcard.final .ko-stale { color: var(--on-gold); }
 .recent b small.sets { display: block; font-size: 10.5px; font-weight: 600; color: var(--muted); text-align: right; }
 .ko-stale-box { color: var(--orange); }
+/* Đội tạm tính trên sơ đồ (BUG-T2) */
+.bcard .bt .tag { flex: none; margin-right: auto; font-size: 10px; padding: 1px 6px; }
+.bcard.final .bt .tag { background: var(--on-gold); color: var(--orange); }
+.vlegend { margin: 12px 4px 0; text-align: center; }

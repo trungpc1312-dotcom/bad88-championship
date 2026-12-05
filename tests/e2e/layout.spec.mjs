@@ -1,5 +1,5 @@
 // AC16 (360/390px layout: no sideways scroll, no clipped text, tap targets ≥ 40px) and AC17 (no console errors).
-import { test, expect, seed, tab, tapEl, openApp, makeTestData, enterGroupScore, enterKoScore, smallTargets, clippedText, sheetSideScroll, allGroupScores, sc, KEY, SHOW_BUGS } from './helpers.mjs';
+import { test, expect, seed, tab, tapEl, openApp, makeTestData, enterGroupScore, enterKoScore, smallTargets, clippedText, sheetSideScroll, noSideScroll, allGroupScores, sc, KEY, SHOW_BUGS } from './helpers.mjs';
 import { seedState } from '../../js/seed.js';
 
 // Real players, paired longest short name with longest, and put in the qualifying places (order 1 and 2)
@@ -43,7 +43,7 @@ async function eachScreen(page, check) {
   const sheet = async (name, open) => {
     await open();
     await expect(page.locator('#sheet')).toBeVisible();
-    await page.waitForTimeout(100); // let the new-match autofocus (50 ms) run, as it would for a person; see BUG-T12
+    await page.waitForTimeout(100); // let the new-match autofocus (50 ms) run, as it would for a person
     await check(name);
     await page.keyboard.press('Escape');
     await expect(page.locator('#sheet')).toBeHidden();
@@ -70,7 +70,6 @@ async function eachScreen(page, check) {
 // Tap targets already reported as bugs (separate test.fail tests below), so the sweep keeps guarding the rest.
 const KNOWN_SMALL = [
   /^button\.gear\[/, /^button\.icon-btn\[/, // BUG-T7
-  /^button\.-\[21\]/, // BUG-T8 quick "21" buttons in score sheets
   /^button\.btn\[Khôi phục\]/, // BUG-T9
   /^button\.linkish\[/, // BUG-T10 player names in the Teams tab
 ];
@@ -123,13 +122,27 @@ test.describe('AC16 · nút nhỏ hơn 40px', () => {
     expect([...s1, ...s2]).toEqual([]);
   });
 
-  // BUG-T8: the quick "21" buttons under each score box are about 34×30px, right next to the score inputs.
-  test('nút nhập nhanh "21" trong khung nhập điểm ≥ 40px', async ({ page }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T8: nút "21" khoảng 34×30px');
-    await seedTournament(page);
+  // BUG-T8 (fixed): the quick "21"/"15" buttons under each score box were about 34×30px, right next to the score inputs.
+  test('nút nhập nhanh "21"/"15" trong khung nhập điểm ≥ 40px', async ({ page }) => {
+    await seedTournament(page, { finished: true });
+    const quick = async (name) => {
+      await expect(page.locator('#sheet [data-q]').first()).toBeVisible();
+      await page.waitForTimeout(250); // sheet slide-up animation (.18 s) gives sub-pixel sizes until it ends
+      const sizes = await page.locator('#sheet [data-q]:not([disabled])').evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect()).map((r) => [r.width, r.height]));
+      expect(sizes.length, name).toBeGreaterThan(1);
+      for (const [w, h] of sizes) expect(Math.min(w, h), `${name}: nút nhập nhanh ${Math.round(w)}x${Math.round(h)}`).toBeGreaterThanOrEqual(39.5);
+      expect((await smallTargets(page)).filter((t) => /\[(21|15)\]/.test(t)), name).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#sheet')).toBeHidden();
+    };
     await tab(page, 'groups');
     await tapEl(page.locator('.match[data-match]').first());
-    expect((await smallTargets(page)).filter((t) => /\[21\]/.test(t))).toEqual([]);
+    await quick('vòng bảng');
+    await tab(page, 'bracket');
+    await tapEl(page.locator('.bcard[data-ko="QF1"]'));
+    await quick('tứ kết');
+    await tapEl(page.locator('.bcard[data-ko="F"]'));
+    await quick('chung kết (3 set)');
   });
 
   // BUG-T9: "Khôi phục" buttons in the history sheet are about 30px tall.
@@ -149,22 +162,48 @@ test.describe('AC16 · nút nhỏ hơn 40px', () => {
   });
 });
 
-// BUG-T11: at ≤380px the header status pill gets font-size 0, so "Mất mạng" (and "Chế độ thử"/"Trực tiếp")
-// is reduced to a dot; offline is only an orange blinking dot, the same orange as the normal demo dot.
-test('AC16/AC6: ở 360px vẫn đọc được chữ trạng thái "Mất mạng" trên đầu trang', async ({ page, context }, testInfo) => {
-  test.fail(!SHOW_BUGS && testInfo.project.name === 'android-360', 'BUG-T11: chữ trạng thái bị ẩn ở ≤380px');
+// BUG-T11 (fixed): at ≤380px the header status pill got font-size 0, so "Mất mạng" (and "Chờ gửi", "Lỗi kết nối",
+// "Chưa kết nối") was reduced to a dot; offline was only an orange blinking dot, the same orange as the normal demo dot.
+// Normal states ("Chế độ thử", "Trực tiếp") may stay a compact dot on small phones.
+test('AC16/AC6: ở 360px vẫn đọc được chữ trạng thái "Mất mạng" trên đầu trang', async ({ page, context }) => {
   await openApp(page);
   await context.setOffline(true);
   await expect(page.locator('#mode')).toHaveText('Mất mạng');
   const fs = await page.locator('#mode').evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
   expect(fs, 'cỡ chữ của nhãn trạng thái').toBeGreaterThanOrEqual(10);
+  await noSideScroll(page);
   await context.setOffline(false);
+  await expect(page.locator('#mode')).toHaveText('Chế độ thử');
 });
 
-// BUG-T12: a new-match score sheet focuses #sa 50 ms after opening without checking it still exists. If the sheet
-// is closed and another sheet (no #sa) opened within those 50 ms, an uncaught TypeError is thrown.
+// Every warning state of the pill, with its longest text: readable, whole, inside the header, no sideways scroll.
+// (Test mode has no server, so "Chờ gửi"/"Lỗi kết nối"/"Chưa kết nối" are shown by setting the pill's class.)
+test('AC16/AC6: nhãn trạng thái cảnh báo đọc được và không tràn đầu trang ở 360/390px', async ({ page }) => {
+  await openApp(page);
+  const states = [['off', 'Mất mạng'], ['pending', 'Chờ gửi'], ['err', 'Lỗi kết nối'], ['err', 'Chưa kết nối'], ['wait', 'Đang tải']];
+  for (const [cls, text] of states) {
+    const r = await page.evaluate(([c, t]) => {
+      const m = document.getElementById('mode');
+      m.className = `mode ${c}`;
+      m.textContent = t;
+      const mr = m.getBoundingClientRect();
+      return {
+        fs: parseFloat(getComputedStyle(m).fontSize),
+        cut: m.scrollWidth > m.clientWidth + 1,
+        overlapsBrand: mr.left < document.querySelector('.brand').getBoundingClientRect().right,
+        overlapsGear: mr.right > document.querySelector('.gear').getBoundingClientRect().left,
+        side: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    }, [cls, text]);
+    expect(r.fs, `${text}: cỡ chữ`).toBeGreaterThanOrEqual(10);
+    expect(r, text).toMatchObject({ cut: false, overlapsBrand: false, overlapsGear: false });
+    expect(r.side, `${text}: cuộn ngang`).toBeLessThanOrEqual(1);
+  }
+});
+
+// BUG-T12 (fixed): a new-match score sheet focused #sa 50 ms after opening without checking it still existed. If the
+// sheet was closed and another sheet (no #sa) opened within those 50 ms, an uncaught TypeError was thrown.
 test('AC17: đóng khung nhập điểm rồi mở khung khác thật nhanh không gây lỗi console', async ({ page, errors }) => {
-  test.fail(!SHOW_BUGS, 'BUG-T12: TypeError reading focus');
   await seed(page);
   await tab(page, 'groups');
   await page.evaluate(() => {
@@ -173,6 +212,7 @@ test('AC17: đóng khung nhập điểm rồi mở khung khác thật nhanh khô
     document.querySelector('[data-settings]').click();
   });
   await page.waitForTimeout(200);
+  await expect(page.locator('#sheet h3')).toHaveText('Cài đặt');
   expect(errors).toEqual([]);
 });
 

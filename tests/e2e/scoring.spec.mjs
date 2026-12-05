@@ -1,5 +1,5 @@
 // AC1–AC6: entering, validating, editing, clearing scores; two people at once; offline.
-import { test, expect, seed, tab, openGroupMatch, enterGroupScore, readStandings, getState, getLogs, label, buildState, sc, noSideScroll, KEY , SHOW_BUGS } from './helpers.mjs';
+import { test, expect, seed, tab, openGroupMatch, enterGroupScore, readStandings, getState, getLogs, label, buildState, sc, noSideScroll, KEY } from './helpers.mjs';
 import { matchKey } from '../../js/logic.js';
 
 test.describe('Nhập điểm vòng bảng', () => {
@@ -61,12 +61,11 @@ test.describe('Nhập điểm vòng bảng', () => {
     expect(errors).toEqual([]);
   });
 
-  // BUG-T1: app accepts deuce scores (winner > 21) in group matches although the rule is "chạm 21 không deuce".
-  test('AC2 (Q1): vòng bảng từ chối tỉ số có đội thắng quá 21 (22–20, 25–10, 30–28)', async ({ page, errors }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T1: validateScore chấp nhận đội thắng 22–30 điểm');
+  // BUG-T1 (fixed): deuce scores (winner > 21) were accepted in group matches although the rule is "chạm 21 không deuce".
+  test('AC2 (Q1): vòng bảng từ chối tỉ số có đội thắng quá 21 (22–20, 25–10, 30–28, 23–21)', async ({ page, errors }) => {
     await seed(page);
     await openGroupMatch(page, 't01', 't02');
-    for (const [a, b] of [['22', '20'], ['25', '10'], ['30', '28'], ['10', '23']]) {
+    for (const [a, b] of [['22', '20'], ['25', '10'], ['30', '28'], ['10', '23'], ['23', '21']]) {
       await page.locator('#sa').fill(a);
       await page.locator('#sb').fill(b);
       await page.locator('#save').click();

@@ -224,7 +224,7 @@ function bracketCard(m) {
   const line = (side, src, val) => {
     const won = s && m.winner && m.winner === side.teamId;
     const name = side.teamId
-      ? `<span class="nm ${!side.final ? 'tmp' : ''}">${esc(teamLabel(state, side.teamId))}</span>`
+      ? `<span class="nm ${!side.final ? 'tmp' : ''}">${esc(teamLabel(state, side.teamId))}</span>${!side.final ? '<span class="tag orange">tạm</span>' : ''}`
       : `<span class="nm src">${esc(sourceLabel(src).replace(/^(Nhất|Nhì) /, '$1 bảng '))}</span>`;
     return `<div class="bt ${s && !m.stale ? (won ? 'win' : 'lose') : ''}">${name}${s ? `<b>${esc(val)}</b>` : ''}</div>`;
   };
@@ -252,6 +252,7 @@ function champBlock() {
 function viewBracketVertical() {
   const ko = resolveKO(state);
   const c = (id) => bracketCard(ko[id]);
+  const tmp = KO.some((m) => [ko[m.id].A, ko[m.id].B].some((x) => x.teamId && !x.final));
   return `
     <h2>Sơ đồ nhánh đấu</h2>
     <div class="vb">
@@ -265,6 +266,7 @@ function viewBracketVertical() {
       <div class="vjoin up"></div>
       <div class="vrow two">${c('QF3')}${c('QF4')}</div>
     </div>
+    ${tmp ? '<div class="small muted vlegend"><span class="tag orange">tạm</span> = vòng bảng chưa xong, có thể đổi</div>' : ''}
     <div class="small muted" style="margin:12px 4px 0;text-align:center">Chạm vào trận để nhập điểm hoặc đổi đội.</div>
     ${champBlock()}`;
 }
@@ -382,7 +384,9 @@ function scoreSheet(a, b, g) {
     ${sc?.at ? `<div class="small muted" style="margin-top:12px;text-align:center">Nhập lúc ${fmtTime(sc.at)}${sc.by ? ` bởi ${esc(sc.by)}` : ''}</div>` : ''}
   `, (p) => {
     p.querySelectorAll('[data-q]').forEach((btn) => btn.onclick = () => { $(`#${btn.dataset.q}`, p).value = 21; });
-    if (!sc) setTimeout(() => $('#sa', p).focus(), 50);
+    // The sheet may be closed or replaced within these 50 ms (BUG-T12): focus only this sheet's box.
+    const saBox = $('#sa', p);
+    if (!sc) setTimeout(() => { if (saBox && saBox.isConnected && !$('#sheet').hidden) saBox.focus(); }, 50);
     const key = matchKey(a, b);
     const prev = state.scores?.[key] ?? null;
     $('#save', p).onclick = async () => {

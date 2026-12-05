@@ -1,5 +1,5 @@
 // AC11–AC15: teams, deleting teams, history/restore, XOA confirmation, special characters.
-import { test, expect, seed, tab, tapEl, openApp, makeTestData, enterGroupScore, enterKoScore, readStandings, readBracketCard, getState, getLogs, label, allGroupScores, sc, buildState, SHOW_BUGS } from './helpers.mjs';
+import { test, expect, seed, tab, tapEl, openApp, makeTestData, enterGroupScore, enterKoScore, readStandings, readBracketCard, getState, getLogs, label, allGroupScores, sc, buildState } from './helpers.mjs';
 
 
 async function openHistory(page) {
@@ -12,6 +12,8 @@ async function restore(page, text) {
   const entry = page.locator('.log', { has: page.locator('.log-text', { hasText: text }) }).first();
   await tapEl(entry.locator('[data-restore]'));
   await expect(page.locator('#sheet h3')).toHaveText('Xác nhận');
+  // Restoring a whole snapshot (Tạo dữ liệu thử / Xóa toàn bộ) asks for XOA (BUG-T6).
+  if (await page.locator('#sheet #cw').count()) await page.locator('#cw').fill('XOA');
   await page.locator('#yes').click();
   await expect(page.locator('#toast')).toContainText('Đã khôi phục');
 }
@@ -59,16 +61,24 @@ test.describe('AC11: đội', () => {
     expect(errors).toEqual([]);
   });
 
-  // BUG-T4: the team sheet lets you pick any group; nothing stops a 5th team in A/B/C or a 6th in D.
+  // BUG-T4 (fixed): the team sheet let you pick any group; nothing stopped a 5th team in A/B/C or a 6th in D.
   test('không vượt số đội tối đa mỗi bảng (A/B/C: 4, D: 5)', async ({ page, errors }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T4: chuyển đội sang bảng đã đủ vẫn lưu được');
     await seed(page);
     await editTeam(page, 't13');
     await page.locator('#grp').selectOption('A');
     await page.locator('#save').click();
-    await page.waitForTimeout(300);
+    await expect(page.locator('#sheet #err')).toContainText('Bảng A đã đủ 4 đội');
+    await expect(page.locator('#sheet')).toBeVisible();
     const st = await getState(page);
     expect(teamsIn(st || buildState(), 'A'), 'bảng A phải giữ tối đa 4 đội').toBeLessThanOrEqual(4);
+    expect(st.teams.t13.group).toBe('D');
+    // D is full too (5): a team from A cannot move there.
+    await page.locator('#sheet [data-close]').last().click();
+    await editTeam(page, 't01');
+    await page.locator('#grp').selectOption('D');
+    await page.locator('#save').click();
+    await expect(page.locator('#sheet #err')).toContainText('Bảng D đã đủ 5 đội');
+    expect(teamsIn(await getState(page), 'D')).toBe(5);
     expect(errors).toEqual([]);
   });
 });
@@ -104,16 +114,19 @@ test.describe('AC12: xóa đội', () => {
     expect(errors).toEqual([]);
   });
 
-  // BUG-T5: a team picked by hand for a knockout slot can be deleted; the bracket then shows "?" in that slot.
+  // BUG-T5 (fixed): a team picked by hand for a knockout slot could be deleted; the bracket then showed "?" in that slot.
+  // Deleting the team now clears the manual pick, so the slot goes back to automatic (A1 = t01).
   test('xóa đội đang được chọn tay ở nhánh đấu không để lại ô "?"', async ({ page, errors }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T5: nhánh đấu hiện "?"');
-    await seed(page, { scores: allGroupScores(), ko: { QF1: { a: 't03' } } });
+    const s = await seed(page, { scores: allGroupScores(), ko: { QF1: { a: 't03' } } });
     await editTeam(page, 't03');
     await page.locator('#del').click();
     await page.locator('#yes').click();
+    await expect(page.locator('#toast')).toContainText('Đã xóa đội');
     await tab(page, 'bracket');
     const qf1 = await readBracketCard(page, 'QF1');
     expect(qf1[0].name).not.toBe('?');
+    expect(qf1[0].name).toBe(label(s, 't01'));
+    expect((await getState(page)).ko?.QF1?.a).toBeUndefined();
     await tab(page, 'home');
     await expect(page.locator('#view')).not.toContainText('?');
     expect(errors).toEqual([]);
@@ -234,15 +247,19 @@ test.describe('AC14: gõ XOA để xác nhận', () => {
     expect(errors).toEqual([]);
   });
 
-  // BUG-T6: "Khôi phục" on a bulk entry (Tạo dữ liệu thử / Xóa toàn bộ) replaces ALL teams, scores, manual
+  // BUG-T6 (fixed): "Khôi phục" on a bulk entry (Tạo dữ liệu thử / Xóa toàn bộ) replaced ALL teams, scores, manual
   // ranks and knockout data after a single "Đồng ý" tap, with no XOA confirmation.
   test('khôi phục một mục thay toàn bộ dữ liệu cũng phải gõ XOA', async ({ page, errors }) => {
-    test.fail(!SHOW_BUGS, 'BUG-T6: khôi phục hàng loạt không hỏi XOA');
     await openApp(page);
     await makeTestData(page);
+    const before = await getState(page);
     await openHistory(page);
     await tapEl(page.locator('.log', { hasText: 'Tạo dữ liệu thử' }).locator('[data-restore]'));
     await expect(page.locator('#sheet #cw'), 'phải có ô gõ XOA').toBeVisible({ timeout: 1500 });
+    // Without XOA nothing is replaced.
+    await page.locator('#yes').click();
+    await expect(page.locator('#toast')).toHaveText('Gõ đúng chữ XOA');
+    expect((await getState(page)).teams).toEqual(before.teams);
     expect(errors).toEqual([]);
   });
 });
