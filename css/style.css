@@ -286,3 +286,13 @@ tr.q .rank { background: var(--gold); color: var(--on-gold); }
 .vjoin.up::before { bottom: 0; border-bottom: 0; border-radius: 6px 6px 0 0; }
 .vjoin::after { content: ''; position: absolute; left: calc(50% - 1px); width: 2px; height: 13px; background: var(--gold-deep); }
 .vjoin.down::after { bottom: 0; } .vjoin.up::after { top: 0; }
+/* sync states: pending writes, connection error, loading / blocking message */
+.mode.pending { color: var(--orange); }
+.mode.pending::before { background: var(--orange); }
+.mode.err { color: #E5484D; }
+.mode.err::before { background: #E5484D; }
+.loading { text-align: center; color: var(--muted); padding: 48px 16px; }
+.blocker { text-align: center; padding: 40px 16px; color: var(--cream); }
+.blocker .blocker-title { font-weight: 700; font-size: 17px; margin-bottom: 6px; }
+.blocker p { margin: 0 0 6px; }
+.blocker .btn { margin-top: 18px; }

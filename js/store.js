@@ -27,6 +27,8 @@ function safeSet(key, val) {
   try { localStorage.setItem(key, val); } catch { /* ignore */ }
 }
 
+const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+
 function localStore() {
   let state = JSON.parse(safeGet(LOCAL_KEY) || 'null') || seedState();
   let logs = JSON.parse(safeGet(LOCAL_LOG) || '[]');
@@ -50,12 +52,15 @@ function localStore() {
     mode: 'local',
     subscribe(cb) { subs.add(cb); cb(structuredClone(state)); return () => subs.delete(cb); },
     subscribeLog(cb) { logSubs.add(cb); cb([...logs]); return () => logSubs.delete(cb); },
+    // Local writes are saved at once: nothing ever waits to be sent.
+    subscribePending(cb) { cb(false); return () => {}; },
+    // Values are deep-copied so state, history entries and the caller's objects never alias.
     async update(patch) {
-      for (const [k, v] of Object.entries(patch)) setPath(state, k, v === DELETE ? undefined : v);
+      for (const [k, v] of Object.entries(patch)) setPath(state, k, v === DELETE ? undefined : copy(v));
       save();
     },
-    async replaceAll(next) { state = next; save(); },
-    async log(entry) { logs.unshift({ ...entry, at: Date.now() }); logs = logs.slice(0, 300); save(); },
+    async replaceAll(next) { state = copy(next); save(); },
+    async log(entry) { logs.unshift({ ...copy(entry), at: Date.now() }); logs = logs.slice(0, 300); save(); },
     async clearLog() { logs = []; save(); },
   };
 }
@@ -64,6 +69,9 @@ export const DELETE = Symbol('delete');
 
 let onWriteError = (e) => console.error(e);
 export function setWriteErrorHandler(fn) { onWriteError = fn; }
+// Called when a realtime listener fails (it is restarted automatically with backoff).
+let onSyncError = (e) => console.error(e);
+export function setSyncErrorHandler(fn) { onSyncError = fn; }
 
 async function firebaseStore() {
   const { initializeApp } = await import(`${FB}/firebase-app.js`);
@@ -71,15 +79,48 @@ async function firebaseStore() {
   const app = initializeApp(firebaseConfig);
   let db;
   try {
-    db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache() });
+    // Multi-tab: a second open tab still gets the offline cache instead of failing over.
+    db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
   } catch {
-    db = fs.getFirestore(app);
+    try {
+      db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache() });
+    } catch {
+      db = fs.getFirestore(app);
+    }
   }
   const ref = fs.doc(db, 'tournaments', TOURNAMENT_ID);
   const logCol = fs.collection(db, 'tournaments', TOURNAMENT_ID, 'logs');
+  const logQuery = () => fs.query(logCol, fs.orderBy('at', 'desc'), fs.limit(300));
 
-  const snap = await fs.getDoc(ref).catch(() => null);
-  if (snap && !snap.exists()) await fs.setDoc(ref, seedState());
+  // onSnapshot with an error callback; a failed listener is restarted (2 s, 4 s … max 60 s).
+  function listen(target, opts, onNext, report = true) {
+    let unsub = null;
+    let stopped = false;
+    let timer;
+    let delay = 2000;
+    const start = () => {
+      unsub = fs.onSnapshot(target, opts, (s) => { delay = 2000; onNext(s); }, (err) => {
+        if (report) onSyncError(err);
+        if (stopped) return;
+        timer = setTimeout(start, delay);
+        delay = Math.min(delay * 2, 60000);
+      });
+    };
+    start();
+    return () => { stopped = true; clearTimeout(timer); unsub?.(); };
+  }
+
+  // Seed a brand-new tournament only when the server itself says the doc is missing.
+  // Runs in the background so the first render never waits for the network.
+  let seeding = false;
+  const seedIfMissing = () => {
+    if (seeding) return;
+    seeding = true;
+    fs.runTransaction(db, async (tx) => {
+      const d = await tx.get(ref);
+      if (!d.exists()) tx.set(ref, seedState());
+    }).catch((e) => { seeding = false; console.warn('Chưa tạo được dữ liệu giải', e); });
+  };
 
   const conv = (patch) => Object.fromEntries(
     Object.entries(patch).map(([k, v]) => [k, v === DELETE ? fs.deleteField() : v])
@@ -87,11 +128,27 @@ async function firebaseStore() {
   return {
     mode: 'firebase',
     subscribe(cb) {
-      return fs.onSnapshot(ref, (s) => cb(s.exists() ? s.data() : seedState()));
+      return listen(ref, {}, (s) => {
+        if (s.exists()) return cb(s.data());
+        // Missing only in the local cache (first open while offline): wait for the server
+        // instead of showing an empty tournament as if it were real.
+        if (s.metadata.fromCache) return;
+        seedIfMissing();
+        cb(seedState());
+      });
     },
     subscribeLog(cb) {
-      const q = fs.query(logCol, fs.orderBy('at', 'desc'), fs.limit(300));
-      return fs.onSnapshot(q, (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+      return listen(logQuery(), {}, (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+    },
+    // cb(true) while some score/log change is saved on this device but not yet on the server.
+    subscribePending(cb) {
+      let docP = false;
+      let logP = false;
+      let last = null;
+      const emit = () => { const p = docP || logP; if (p !== last) { last = p; cb(p); } };
+      const u1 = listen(ref, { includeMetadataChanges: true }, (s) => { docP = s.metadata.hasPendingWrites; emit(); }, false);
+      const u2 = listen(logQuery(), { includeMetadataChanges: true }, (s) => { logP = s.metadata.hasPendingWrites; emit(); }, false);
+      return () => { u1(); u2(); };
     },
     // Firestore applies writes locally at once and syncs when online, so the
     // UI does not wait for the server (that would hang while offline).
@@ -105,13 +162,10 @@ async function firebaseStore() {
   };
 }
 
+// Firebase configured (real tournament): never fall back to the local demo store, because
+// scores entered there would silently stay on one phone. A failure is thrown to the caller,
+// which shows a blocking "Thử lại" message. Local store only in ?test or without Firebase config.
 export async function createStore() {
-  if (!IS_TEST && firebaseConfig && firebaseConfig.apiKey) {
-    try {
-      return await firebaseStore();
-    } catch (e) {
-      console.error('Firebase lỗi, chuyển sang chế độ thử', e);
-    }
-  }
+  if (!IS_TEST && firebaseConfig && firebaseConfig.apiKey) return firebaseStore();
   return localStore();
 }
