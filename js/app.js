@@ -3,6 +3,7 @@ import {
   standings, groupProgress, validateScore, shortName,
   KO, resolveKO, champion, sourceLabel,
 } from './logic.js';
+import { validateSet, validateBestOf3, setsWon, setsText } from './logic.js';
 import { createStore, DELETE, setWriteErrorHandler, IS_TEST } from './store.js';
 import { seedState, testTeams } from './seed.js';
 import { THEMES, applyTheme } from './themes.js';
@@ -152,7 +153,7 @@ function koCard(m) {
       <span class="side ${s ? (aw ? 'win' : 'lose') : ''}">${name(m.A, m.a)}</span>
       <span class="mid">
         <span class="no">${esc(m.label)}</span>
-        ${s ? `<span class="score">${s.a}–${s.b}</span>` : (a && b ? '<span class="enter">Nhập điểm</span>' : '<span class="no">Chờ</span>')}
+        ${s ? `<span class="score">${s.a}–${s.b}</span>${setsText(s) ? `<span class="sets">${esc(setsText(s))}</span>` : ''}` : (a && b ? '<span class="enter">Nhập điểm</span>' : '<span class="no">Chờ</span>')}
       </span>
       <span class="side r ${s ? (bw ? 'win' : 'lose') : ''}">${name(m.B, m.b)}</span>
     </button>`;
@@ -226,6 +227,7 @@ function bracketCard(m) {
   return `<button class="bcard ${m.round === 'F' ? 'final' : ''}" data-ko="${m.id}">
     <div class="bl">${esc(label)}</div>
     ${line(m.A, m.a, s?.a)}${line(m.B, m.b, s?.b)}
+    ${setsText(s) ? `<div class="sets">${esc(setsText(s))}</div>` : ''}
   </button>`;
 }
 
@@ -474,19 +476,42 @@ function koSheet(id) {
   const sc = m.score;
   const a = m.A.teamId;
   const b = m.B.teamId;
+  const fmt = m.format || { bestOf: 1, target: 21 };
+  const bo3 = fmt.bestOf === 3;
+  const T = fmt.target;
   const teamOpts = (cur) => `<option value="">Tự động</option>` + GROUPS.flatMap((g) => teamsInGroup(state, g))
     .map((t) => `<option value="${t}" ${t === cur ? 'selected' : ''}>${state.teams[t].group} · ${esc(teamLabel(state, t))}</option>`).join('');
+  const num = () => 'inputmode="numeric" pattern="[0-9]*" maxlength="2"';
+  const old = sc?.sets?.length ? sc.sets : [];
+  const setVal = (i, k) => (old[i] ? esc(Array.isArray(old[i]) ? old[i][k === 'a' ? 0 : 1] : old[i][k]) : '');
+  const entry = bo3 ? `
+    <div class="score-entry set-head">
+      <div><label>${esc(teamLabel(state, a))}</label></div><div class="dash"></div><div><label>${esc(teamLabel(state, b))}</label></div>
+    </div>
+    ${[0, 1, 2].map((i) => `
+    <div class="set-row" data-set="${i}">
+      <div class="set-lbl">Set ${i + 1}</div>
+      <div class="score-entry set">
+        <div><input id="s${i}a" aria-label="Set ${i + 1} ${esc(teamLabel(state, a))}" ${num()} value="${setVal(i, 'a')}">
+          <div class="quick"><button data-q="s${i}a">${T}</button></div></div>
+        <div class="dash">–</div>
+        <div><input id="s${i}b" aria-label="Set ${i + 1} ${esc(teamLabel(state, b))}" ${num()} value="${setVal(i, 'b')}">
+          <div class="quick"><button data-q="s${i}b">${T}</button></div></div>
+      </div>
+    </div>`).join('')}
+    ${sc && !old.length ? `<div class="small muted" style="margin-bottom:8px">Tỉ số cũ (1 tỉ số): ${sc.a}–${sc.b}</div>` : ''}` : `
+    <div class="score-entry">
+      <div><label for="sa">${esc(teamLabel(state, a))}</label><input id="sa" ${num()} value="${sc ? sc.a : ''}">
+        <div class="quick"><button data-q="sa">${T}</button></div></div>
+      <div class="dash">–</div>
+      <div><label for="sb">${esc(teamLabel(state, b))}</label><input id="sb" ${num()} value="${sc ? sc.b : ''}">
+        <div class="quick"><button data-q="sb">${T}</button></div></div>
+    </div>`;
   openSheet(`
     <h3>${esc(m.label)}</h3>
-    <div class="sub">1 set, chạm 21</div>
+    <div class="sub">${bo3 ? `3 set, chạm ${T} · thắng 2 set là thắng trận` : `1 set, chạm ${T}`}</div>
     ${a && b ? `
-    <div class="score-entry">
-      <div><label for="sa">${esc(teamLabel(state, a))}</label><input id="sa" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? sc.a : ''}">
-        <div class="quick"><button data-q="sa">21</button></div></div>
-      <div class="dash">–</div>
-      <div><label for="sb">${esc(teamLabel(state, b))}</label><input id="sb" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? sc.b : ''}">
-        <div class="quick"><button data-q="sb">21</button></div></div>
-    </div>
+    ${entry}
     ${!m.A.final || !m.B.final ? '<div class="banner">Vòng bảng chưa xong, đội ở trận này có thể còn thay đổi.</div>' : ''}
     <label class="field"><span>Người nhập</span><input id="by" value="${esc(myName())}" placeholder="Tên bạn (không bắt buộc)"></label>
     <div class="err" id="err"></div>
@@ -501,18 +526,49 @@ function koSheet(id) {
       <button class="btn block" id="teams">Lưu đội</button>
       <button class="btn block" data-close>Đóng</button>
     </div>`, (p) => {
-    p.querySelectorAll('[data-q]').forEach((btn) => btn.onclick = () => { $(`#${btn.dataset.q}`, p).value = 21; });
+    const val = (sel) => parseInt($(sel, p).value, 10);
+    const readSet = (i) => ({ a: val(`#s${i}a`), b: val(`#s${i}b`) });
+    const set3 = bo3 ? $('.set-row[data-set="2"]', p) : null;
+    // Set 3 only after 1–1 in the first two sets.
+    const refresh = () => {
+      if (!set3) return;
+      const won = [readSet(0), readSet(1)].map((x) => (validateSet(x.a, x.b, T) ? 0 : x.a > x.b ? 1 : -1));
+      const show = won[0] !== 0 && won[1] !== 0 && won[0] !== won[1];
+      set3.hidden = !show;
+      set3.querySelectorAll('input, button').forEach((el) => (el.disabled = !show));
+    };
+    if (bo3) {
+      refresh();
+      p.querySelectorAll('.set-row input').forEach((inp) => inp.addEventListener('input', refresh));
+    }
+    p.querySelectorAll('[data-q]').forEach((btn) => btn.onclick = () => { $(`#${btn.dataset.q}`, p).value = T; refresh(); });
     const save = $('#save', p);
     if (save) save.onclick = async () => {
-      const va = parseInt($('#sa', p).value, 10);
-      const vb = parseInt($('#sb', p).value, 10);
-      const err = validateScore(va, vb);
-      if (err) { $('#err', p).textContent = err; return; }
+      let score;
+      let txt;
+      if (bo3) {
+        const sets = [readSet(0), readSet(1)];
+        if (!set3.hidden) sets.push(readSet(2));
+        const err = validateBestOf3(sets, T);
+        if (err) { $('#err', p).textContent = err; return; }
+        const w = setsWon(sets);
+        score = { a: w.a, b: w.b, sets };
+        txt = `${w.a}–${w.b} (${setsText(score, ', ')})`;
+      } else {
+        const va = val('#sa');
+        const vb = val('#sb');
+        const err = validateScore(va, vb);
+        if (err) { $('#err', p).textContent = err; return; }
+        score = { a: va, b: vb };
+        txt = `${va}–${vb}`;
+      }
       const by = $('#by', p).value.trim();
       if (by) lsSet('bad88-name', by);
+      const prevSc = rec.score ?? null;
+      const prevTxt = prevSc && prevSc.a != null ? ` (trước: ${prevSc.a}–${prevSc.b}${setsText(prevSc) ? `, ${setsText(prevSc, ', ')}` : ''})` : '';
       closeSheet();
-      await store.update({ [`ko.${id}.score`]: { a: va, b: vb, at: Date.now(), by } });
-      await store.log({ by, text: `${m.label}: ${teamLabel(state, a)} ${va}–${vb} ${teamLabel(state, b)}`, path: `ko.${id}.score`, prev: rec.score ?? null });
+      await store.update({ [`ko.${id}.score`]: { ...score, at: Date.now(), by } });
+      await store.log({ by, text: `${m.label}: ${teamLabel(state, a)} ${txt} ${teamLabel(state, b)}${prevTxt}`, path: `ko.${id}.score`, prev: prevSc });
       toast('Đã lưu kết quả');
     };
     const clr = $('#clear', p);
@@ -622,7 +678,8 @@ function resultsText() {
   const koLines = KO.filter((m) => ko[m.id].A.teamId || ko[m.id].B.teamId).map((m) => {
     const x = ko[m.id];
     const n = (side, src) => (side.teamId ? teamLabel(state, side.teamId) : sourceLabel(src));
-    return `${x.label}: ${n(x.A, x.a)} ${x.score ? `${x.score.a}–${x.score.b}` : 'vs'} ${n(x.B, x.b)}`;
+    const sets = setsText(x.score, ', ');
+    return `${x.label}: ${n(x.A, x.a)} ${x.score ? `${x.score.a}–${x.score.b}` : 'vs'} ${n(x.B, x.b)}${sets ? ` (${sets})` : ''}`;
   });
   const groupsDone = GROUPS.every((g) => !teamsInGroup(state, g).length || standings(state, g).done);
   if (koLines.length && (groupsDone || KO.some((m) => ko[m.id].score))) lines.push('', 'VÒNG LOẠI TRỰC TIẾP', ...koLines);
@@ -649,14 +706,14 @@ function download(name, text, type) {
 
 function resultsCSV() {
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Vòng', 'Trận', 'Đội 1', 'Điểm đội 1', 'Điểm đội 2', 'Đội 2', 'Người nhập', 'Giờ nhập']];
+  const rows = [['Vòng', 'Trận', 'Đội 1', 'Điểm đội 1', 'Điểm đội 2', 'Đội 2', 'Người nhập', 'Giờ nhập', 'Điểm từng set']];
   for (const g of GROUPS) for (const m of groupMatches(state, g)) {
-    rows.push([`Bảng ${g}`, m.no, teamLabel(state, m.a), m.score?.a ?? '', m.score?.b ?? '', teamLabel(state, m.b), m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '']);
+    rows.push([`Bảng ${g}`, m.no, teamLabel(state, m.a), m.score?.a ?? '', m.score?.b ?? '', teamLabel(state, m.b), m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '', '']);
   }
   const ko = resolveKO(state);
   for (const d of KO) {
     const m = ko[d.id];
-    rows.push([m.label, '', m.A.teamId ? teamLabel(state, m.A.teamId) : '', m.score?.a ?? '', m.score?.b ?? '', m.B.teamId ? teamLabel(state, m.B.teamId) : '', m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '']);
+    rows.push([m.label, '', m.A.teamId ? teamLabel(state, m.A.teamId) : '', m.score?.a ?? '', m.score?.b ?? '', m.B.teamId ? teamLabel(state, m.B.teamId) : '', m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '', setsText(m.score, ', ')]);
   }
   return '\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n');
 }
