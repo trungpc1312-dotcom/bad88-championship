@@ -22,6 +22,8 @@ let ui = {
 };
 
 const MAP_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Sân cầu lông T-SMASH, Đường Số 8, Thủ Đức, TP. Hồ Chí Minh');
+// Only http(s) links from the database; anything else (javascript:, data:, …) falls back to MAP_URL.
+const safeUrl = (u) => { const s = String(u ?? '').trim(); return /^https?:\/\//i.test(s) ? s : MAP_URL; };
 
 const ICON = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
@@ -96,7 +98,7 @@ function viewHome() {
         <div class="fact"><b>${esc(info.start)}</b><span>Thứ Bảy 19.12.2026</span></div>
         <div class="fact"><b>Đôi hỗn hợp</b><span>${esc(info.venue)}</span></div>
       </div>
-      <a class="map-link" href="${esc(info.mapUrl || MAP_URL)}" target="_blank" rel="noopener">
+      <a class="map-link" href="${esc(safeUrl(info.mapUrl))}" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
         <span><b>Sân cầu lông T-SMASH</b><small>Đường Số 8, Thủ Đức · Mở Google Maps</small></span>
       </a>
@@ -130,12 +132,12 @@ function viewHome() {
       ${koDone.slice(0, 3).map((m) => `
         <div class="recent">
           <span><span class="tag orange">${esc(m.label)}</span> ${esc(teamLabel(state, m.A.teamId))} <span class="muted">vs</span> ${esc(teamLabel(state, m.B.teamId))}${m.stale ? ' <span class="ko-stale">Đội đã thay đổi, kiểm tra lại</span>' : ''}</span>
-          <b>${m.score.a}–${m.score.b}${setsText(m.score) ? `<small class="sets">${esc(setsText(m.score))}</small>` : ''}</b>
+          <b>${esc(m.score.a)}–${esc(m.score.b)}${setsText(m.score) ? `<small class="sets">${esc(setsText(m.score))}</small>` : ''}</b>
         </div>`).join('')}
       ${recent.length ? recent.slice(0, 6).map((m) => `
         <div class="recent">
-          <span><span class="tag gold">${m.group}</span> ${esc(teamLabel(state, m.a))} <span class="muted">vs</span> ${esc(teamLabel(state, m.b))}</span>
-          <b>${m.score.a}–${m.score.b}</b>
+          <span><span class="tag gold">${esc(m.group)}</span> ${esc(teamLabel(state, m.a))} <span class="muted">vs</span> ${esc(teamLabel(state, m.b))}</span>
+          <b>${esc(m.score.a)}–${esc(m.score.b)}</b>
         </div>`).join('') : (koDone.length ? '' : `<div class="empty">${ICON.shuttle}<div>Chưa có trận nào kết thúc</div></div>`)}
     </div>
     <button class="btn block" style="margin-top:14px" data-history>Lịch sử thay đổi${logs.length ? ` (${logs.length})` : ''}</button>`;
@@ -147,16 +149,16 @@ function koCard(m) {
   const b = m.B.teamId;
   const name = (side, src) => side.teamId
     ? `${esc(teamLabel(state, side.teamId))}${!side.final ? ' <span class="tag orange">tạm</span>' : ''}${side.manual ? ' <span class="tag">sửa tay</span>' : ''}`
-    : `<span class="muted">${sourceLabel(src)}</span>`;
+    : `<span class="muted">${esc(sourceLabel(src))}</span>`;
   const aw = s && m.winner && m.winner === a;
   const bw = s && m.winner && m.winner === b;
   const res = s && !m.stale;
   return `
-    <button class="match ko ${s ? 'done' : ''} ${m.round === 'F' ? 'final' : ''}" data-ko="${m.id}">
+    <button class="match ko ${s ? 'done' : ''} ${m.round === 'F' ? 'final' : ''}" data-ko="${esc(m.id)}">
       <span class="side ${res ? (aw ? 'win' : 'lose') : ''}">${name(m.A, m.a)}</span>
       <span class="mid">
         <span class="no">${esc(m.label)}</span>
-        ${s ? `<span class="score">${s.a}–${s.b}</span>${setsText(s) ? `<span class="sets">${esc(setsText(s))}</span>` : ''}${m.stale ? '<span class="ko-stale">Đội đã thay đổi, kiểm tra lại</span>' : ''}` : (a && b ? '<span class="enter">Nhập điểm</span>' : '<span class="no">Chờ</span>')}
+        ${s ? `<span class="score">${esc(s.a)}–${esc(s.b)}</span>${setsText(s) ? `<span class="sets">${esc(setsText(s))}</span>` : ''}${m.stale ? '<span class="ko-stale">Đội đã thay đổi, kiểm tra lại</span>' : ''}` : (a && b ? '<span class="enter">Nhập điểm</span>' : '<span class="no">Chờ</span>')}
       </span>
       <span class="side r ${res ? (bw ? 'win' : 'lose') : ''}">${name(m.B, m.b)}</span>
     </button>`;
@@ -167,11 +169,11 @@ function matchCard(m) {
   const aw = s && s.a > s.b;
   const bw = s && s.b > s.a;
   return `
-    <button class="match ${s ? 'done' : ''}" data-match="${m.a}|${m.b}|${m.group}">
+    <button class="match ${s ? 'done' : ''}" data-match="${esc(m.a)}|${esc(m.b)}|${esc(m.group)}">
       <span class="side ${s ? (aw ? 'win' : 'lose') : ''}">${esc(teamLabel(state, m.a))}</span>
       <span class="mid">
-        <span class="no">Bảng ${m.group} · Trận ${m.no}</span>
-        ${s ? `<span class="score">${s.a}–${s.b}</span>` : '<span class="enter">Nhập điểm</span>'}
+        <span class="no">Bảng ${esc(m.group)} · Trận ${esc(m.no)}</span>
+        ${s ? `<span class="score">${esc(s.a)}–${esc(s.b)}</span>` : '<span class="enter">Nhập điểm</span>'}
       </span>
       <span class="side r ${s ? (bw ? 'win' : 'lose') : ''}">${esc(teamLabel(state, m.b))}</span>
     </button>`;
@@ -189,31 +191,31 @@ function viewGroups() {
   if (!st.rows.length) {
     return `<div class="seg">${seg}</div>
       <div class="card" style="margin-top:14px"><div class="empty">${ICON.shuttle}
-      <div>Bảng ${g} chưa có đội.</div><div class="small" style="margin-top:6px">Nhập kết quả bốc thăm ở tab <b>Đội</b>.</div></div></div>`;
+      <div>Bảng ${esc(g)} chưa có đội.</div><div class="small" style="margin-top:6px">Nhập kết quả bốc thăm ở tab <b>Đội</b>.</div></div></div>`;
   }
 
   return `
     <div class="seg">${seg}</div>
-    <h2>Bảng xếp hạng ${g}${st.done ? ' · <span class="tag gold">Đã xong</span>' : ''}</h2>
+    <h2>Bảng xếp hạng ${esc(g)}${st.done ? ' · <span class="tag gold">Đã xong</span>' : ''}</h2>
     <div class="card">
       <table class="st">
         <thead><tr><th>#</th><th>Đội</th><th>Tr</th><th>T</th><th>B</th><th>HS</th><th>Đ</th></tr></thead>
         <tbody>
           ${st.rows.map((r) => `
             <tr class="${r.rank <= 2 ? 'q' : ''}">
-              <td><span class="rank">${r.rank}</span></td>
+              <td><span class="rank">${esc(r.rank)}</span></td>
               <td class="team">${esc(teamLabel(state, r.id))}</td>
-              <td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td>
-              <td>${r.diff > 0 ? '+' : ''}${r.diff}</td>
-              <td class="pts">${r.pts}</td>
+              <td>${esc(r.played)}</td><td>${esc(r.won)}</td><td>${esc(r.lost)}</td>
+              <td>${r.diff > 0 ? '+' : ''}${esc(r.diff)}</td>
+              <td class="pts">${esc(r.pts)}</td>
             </tr>`).join('')}
         </tbody>
       </table>
       <div class="legend"><span class="rank"></span> Nhất, Nhì vào tứ kết · Bằng điểm xét đối đầu, rồi hiệu số</div>
       ${st.manual ? '<div class="small" style="color:var(--orange);margin-top:6px">Thứ hạng đang được sửa tay.</div>' : ''}
-      <button class="btn block" style="margin-top:12px;padding:10px" data-rank="${g}">Sửa thứ hạng</button>
+      <button class="btn block" style="margin-top:12px;padding:10px" data-rank="${esc(g)}">Sửa thứ hạng</button>
     </div>
-    <h2>Các trận bảng ${g} (${ms.filter((m) => m.score).length}/${ms.length})</h2>
+    <h2>Các trận bảng ${esc(g)} (${ms.filter((m) => m.score).length}/${ms.length})</h2>
     ${ms.map(matchCard).join('')}`;
 }
 
@@ -223,11 +225,11 @@ function bracketCard(m) {
     const won = s && m.winner && m.winner === side.teamId;
     const name = side.teamId
       ? `<span class="nm ${!side.final ? 'tmp' : ''}">${esc(teamLabel(state, side.teamId))}</span>`
-      : `<span class="nm src">${sourceLabel(src).replace(/^(Nhất|Nhì) /, '$1 bảng ')}</span>`;
-    return `<div class="bt ${s && !m.stale ? (won ? 'win' : 'lose') : ''}">${name}${s ? `<b>${val}</b>` : ''}</div>`;
+      : `<span class="nm src">${esc(sourceLabel(src).replace(/^(Nhất|Nhì) /, '$1 bảng '))}</span>`;
+    return `<div class="bt ${s && !m.stale ? (won ? 'win' : 'lose') : ''}">${name}${s ? `<b>${esc(val)}</b>` : ''}</div>`;
   };
   const label = m.label;
-  return `<button class="bcard ${m.round === 'F' ? 'final' : ''}" data-ko="${m.id}">
+  return `<button class="bcard ${m.round === 'F' ? 'final' : ''}" data-ko="${esc(m.id)}">
     <div class="bl">${esc(label)}</div>
     ${line(m.A, m.a, s?.a)}${line(m.B, m.b, s?.b)}
     ${setsText(s) ? `<div class="sets">${esc(setsText(s))}</div>` : ''}
@@ -305,7 +307,7 @@ function viewTeams() {
   const used = new Set(Object.values(teams).flatMap((t) => [t.p1, t.p2]));
   const players = Object.entries(state.players || {});
   const list = (n) => players.filter(([, p]) => p.list === n)
-    .map(([id, p]) => `<li class="${used.has(id) ? 'used' : ''}"><button class="linkish" data-player="${id}" style="all:unset;cursor:pointer">${esc(p.short || shortName(p.name))}</button></li>`).join('');
+    .map(([id, p]) => `<li class="${used.has(id) ? 'used' : ''}"><button class="linkish" data-player="${esc(id)}" style="all:unset;cursor:pointer">${esc(p.short || shortName(p.name))}</button></li>`).join('');
 
   const groupBlocks = GROUPS.map((g) => {
     const ids = teamsInGroup(state, g);
@@ -314,10 +316,10 @@ function viewTeams() {
       ${ids.length ? ids.map((id) => {
         const t = teams[id];
         return `<div class="team-row">
-          <span class="gbadge">${g}${t.order ?? ''}</span>
+          <span class="gbadge">${g}${esc(t.order)}</span>
           <div class="names"><b>${esc(teamLabel(state, id))}</b>
           <span>${esc(state.players[t.p1]?.name)} · ${esc(state.players[t.p2]?.name)}</span></div>
-          <button class="icon-btn" data-edit-team="${id}" aria-label="Sửa đội">${ICON.edit}</button>
+          <button class="icon-btn" data-edit-team="${esc(id)}" aria-label="Sửa đội">${ICON.edit}</button>
         </div>`;
       }).join('') : '<div class="muted small" style="padding-top:8px">Chưa có đội</div>'}
     </div>`;
@@ -361,13 +363,13 @@ function scoreSheet(a, b, g) {
   const la = teamLabel(state, a);
   const lb = teamLabel(state, b);
   openSheet(`
-    <h3>Bảng ${g}</h3>
+    <h3>Bảng ${esc(g)}</h3>
     <div class="sub">1 set, chạm 21</div>
     <div class="score-entry">
-      <div><label for="sa">${esc(la)}</label><input id="sa" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? sc.a : ''}">
+      <div><label for="sa">${esc(la)}</label><input id="sa" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? esc(sc.a) : ''}">
         <div class="quick"><button data-q="sa">21</button></div></div>
       <div class="dash">–</div>
-      <div><label for="sb">${esc(lb)}</label><input id="sb" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? sc.b : ''}">
+      <div><label for="sb">${esc(lb)}</label><input id="sb" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${sc ? esc(sc.b) : ''}">
         <div class="quick"><button data-q="sb">21</button></div></div>
     </div>
     <label class="field"><span>Người nhập</span><input id="by" value="${esc(myName())}" placeholder="Tên bạn (không bắt buộc)"></label>
@@ -416,7 +418,7 @@ function teamSheet(teamId) {
   const used = new Set(Object.entries(teams).filter(([id]) => id !== teamId).flatMap(([, x]) => [x.p1, x.p2]));
   const opts = (n, cur) => Object.entries(state.players)
     .filter(([id, p]) => p.list === n && (!used.has(id) || id === cur))
-    .map(([id, p]) => `<option value="${id}" ${id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+    .map(([id, p]) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
   const defGroup = t?.group || GROUPS.find((g) => teamsInGroup(state, g).length < (g === 'D' ? 5 : 4)) || 'A';
   openSheet(`
     <h3>${t ? 'Sửa đội' : 'Thêm đội'}</h3>
@@ -425,7 +427,7 @@ function teamSheet(teamId) {
     <label class="field"><span>VĐV danh sách 2</span><select id="p2"><option value="">Chọn VĐV</option>${opts(2, t?.p2)}</select></label>
     <div class="row">
       <label class="field"><span>Bảng</span><select id="grp">${GROUPS.map((g) => `<option ${g === defGroup ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
-      <label class="field"><span>Số thứ tự trong bảng</span><input id="ord" inputmode="numeric" value="${t?.order ?? ''}" placeholder="Tự động"></label>
+      <label class="field"><span>Số thứ tự trong bảng</span><input id="ord" inputmode="numeric" value="${esc(t?.order)}" placeholder="Tự động"></label>
     </div>
     <div class="err" id="err"></div>
     <div class="stack">
@@ -516,7 +518,7 @@ function koSheet(id) {
   const bo3 = fmt.bestOf === 3;
   const T = fmt.target;
   const teamOpts = (cur) => `<option value="">Tự động</option>` + GROUPS.flatMap((g) => teamsInGroup(state, g))
-    .map((t) => `<option value="${t}" ${t === cur ? 'selected' : ''}>${state.teams[t].group} · ${esc(teamLabel(state, t))}</option>`).join('');
+    .map((t) => `<option value="${esc(t)}" ${t === cur ? 'selected' : ''}>${esc(state.teams[t].group)} · ${esc(teamLabel(state, t))}</option>`).join('');
   const num = () => 'inputmode="numeric" pattern="[0-9]*" maxlength="2"';
   const ready = !!(a && b && m.A.final && m.B.final);
   const stale = !!m.stale;
@@ -537,19 +539,19 @@ function koSheet(id) {
           <div class="quick"><button data-q="s${i}b">${T}</button></div></div>
       </div>
     </div>`).join('')}
-    ${sc && !stale && !old.length ? `<div class="small muted" style="margin-bottom:8px">Tỉ số cũ (1 tỉ số): ${sc.a}–${sc.b}</div>` : ''}` : `
+    ${sc && !stale && !old.length ? `<div class="small muted" style="margin-bottom:8px">Tỉ số cũ (1 tỉ số): ${esc(sc.a)}–${esc(sc.b)}</div>` : ''}` : `
     <div class="score-entry">
-      <div><label for="sa">${esc(teamLabel(state, a))}</label><input id="sa" ${num()} value="${sc && !stale ? sc.a : ''}">
+      <div><label for="sa">${esc(teamLabel(state, a))}</label><input id="sa" ${num()} value="${sc && !stale ? esc(sc.a) : ''}">
         <div class="quick"><button data-q="sa">${T}</button></div></div>
       <div class="dash">–</div>
-      <div><label for="sb">${esc(teamLabel(state, b))}</label><input id="sb" ${num()} value="${sc && !stale ? sc.b : ''}">
+      <div><label for="sb">${esc(teamLabel(state, b))}</label><input id="sb" ${num()} value="${sc && !stale ? esc(sc.b) : ''}">
         <div class="quick"><button data-q="sb">${T}</button></div></div>
     </div>`;
   openSheet(`
     <h3>${esc(m.label)}</h3>
     <div class="sub">${bo3 ? `3 set, chạm ${T} · thắng 2 set là thắng trận` : `1 set, chạm ${T}`}</div>
     ${stale ? `<div class="banner ko-stale-box">Đội đã thay đổi sau khi nhập điểm — kiểm tra lại.
-      Điểm đã lưu: ${esc(sc.teamA ? teamLabel(state, sc.teamA) : '?')} ${sc.a}–${sc.b}${setsText(sc) ? ` (${esc(setsText(sc, ', '))})` : ''} ${esc(sc.teamB ? teamLabel(state, sc.teamB) : '?')}.
+      Điểm đã lưu: ${esc(sc.teamA ? teamLabel(state, sc.teamA) : '?')} ${esc(sc.a)}–${esc(sc.b)}${setsText(sc) ? ` (${esc(setsText(sc, ', '))})` : ''} ${esc(sc.teamB ? teamLabel(state, sc.teamB) : '?')}.
       Xóa kết quả hoặc nhập lại.</div>` : ''}
     ${ready ? `
     ${entry}
@@ -561,8 +563,8 @@ function koSheet(id) {
       ${sc ? '<button class="btn danger block" id="clear">Xóa kết quả trận này</button>' : ''}
     </div>` : ''}
     <h2 style="margin-top:20px">Đổi đội (khi cần)</h2>
-    <label class="field"><span>${sourceLabel(m.a)}</span><select id="oa">${teamOpts(rec.a)}</select></label>
-    <label class="field"><span>${sourceLabel(m.b)}</span><select id="ob">${teamOpts(rec.b)}</select></label>
+    <label class="field"><span>${esc(sourceLabel(m.a))}</span><select id="oa">${teamOpts(rec.a)}</select></label>
+    <label class="field"><span>${esc(sourceLabel(m.b))}</span><select id="ob">${teamOpts(rec.b)}</select></label>
     <div class="err" id="perr"></div>
     <div class="stack">
       <button class="btn block" id="teams">Lưu đội</button>
@@ -663,7 +665,7 @@ function rankSheet(g) {
   };
   const prev = state.rankOverride?.[g] ?? null;
   openSheet(`
-    <h3>Sửa thứ hạng bảng ${g}</h3>
+    <h3>Sửa thứ hạng bảng ${esc(g)}</h3>
     <div class="sub">Dùng khi BTC quyết định khác với cách tính tự động (ví dụ sau bốc thăm hoặc đánh thêm).</div>
     <div id="rl"></div>
     <div class="stack" style="margin-top:16px">
@@ -702,7 +704,7 @@ function historySheet() {
     ${entries.length ? entries.map((l, i) => `
       <div class="log">
         <div class="log-text">${esc(l.text)}</div>
-        <div class="log-meta"><span>${when(l.at)}${l.by ? ` · ${esc(l.by)}` : ''}</span>
+        <div class="log-meta"><span>${esc(when(l.at))}${l.by ? ` · ${esc(l.by)}` : ''}</span>
           ${l.path ? `<button class="btn" style="padding:6px 12px;font-size:13px" data-restore="${i}">Khôi phục</button>` : ''}</div>
       </div>`).join('') : '<div class="empty">Chưa có thay đổi nào</div>'}
     <button class="btn block" style="margin-top:16px" data-close>Đóng</button>`, (p) => {
@@ -772,7 +774,13 @@ function download(name, text, type) {
 }
 
 function resultsCSV() {
-  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  // Text starting with = + - @ (or tab/CR) would run as a formula in Excel: prefix it with ' (BUG-R24).
+  // Numbers (scores, match numbers) are left as they are.
+  const q = (v) => {
+    let s = String(v ?? '');
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
   const rows = [['Vòng', 'Trận', 'Đội 1', 'Điểm đội 1', 'Điểm đội 2', 'Đội 2', 'Người nhập', 'Giờ nhập', 'Điểm từng set']];
   for (const g of GROUPS) for (const m of groupMatches(state, g)) {
     rows.push([`Bảng ${g}`, m.no, teamLabel(state, m.a), m.score?.a ?? '', m.score?.b ?? '', teamLabel(state, m.b), m.score?.by ?? '', m.score?.at ? fmtTime(m.score.at) : '', '']);

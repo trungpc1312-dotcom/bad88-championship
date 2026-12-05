@@ -15,9 +15,13 @@ const LOCAL_LOG = `${PREFIX}-log-${TOURNAMENT_ID}`;
 function setPath(obj, path, value) {
   const parts = path.split('.');
   let o = obj;
-  for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]] ??= {};
-  if (value === undefined) delete o[parts.at(-1)];
-  else o[parts.at(-1)] = value;
+  for (let i = 0; i < parts.length - 1; i++) {
+    if (o[parts[i]] === undefined || o[parts[i]] === null) o[parts[i]] = {};
+    o = o[parts[i]];
+  }
+  const last = parts[parts.length - 1];
+  if (value === undefined) delete o[last];
+  else o[last] = value;
 }
 
 function safeGet(key) {
@@ -37,20 +41,20 @@ function localStore() {
   const save = () => {
     safeSet(LOCAL_KEY, JSON.stringify(state));
     safeSet(LOCAL_LOG, JSON.stringify(logs));
-    subs.forEach((cb) => cb(structuredClone(state)));
+    subs.forEach((cb) => cb(copy(state)));
     logSubs.forEach((cb) => cb([...logs]));
   };
   window.addEventListener('storage', (e) => {
     if (e.key === LOCAL_KEY || e.key === LOCAL_LOG) {
       state = JSON.parse(safeGet(LOCAL_KEY) || 'null') || seedState();
       logs = JSON.parse(safeGet(LOCAL_LOG) || '[]');
-      subs.forEach((cb) => cb(structuredClone(state)));
+      subs.forEach((cb) => cb(copy(state)));
       logSubs.forEach((cb) => cb([...logs]));
     }
   });
   return {
     mode: 'local',
-    subscribe(cb) { subs.add(cb); cb(structuredClone(state)); return () => subs.delete(cb); },
+    subscribe(cb) { subs.add(cb); cb(copy(state)); return () => subs.delete(cb); },
     subscribeLog(cb) { logSubs.add(cb); cb([...logs]); return () => logSubs.delete(cb); },
     // Local writes are saved at once: nothing ever waits to be sent.
     subscribePending(cb) { cb(false); return () => {}; },

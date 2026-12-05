@@ -220,3 +220,34 @@ const fullState = () => {
   assert.equal(shortName('Trần Văn Minh'), 'Văn Minh');
   console.log('R6 old iOS syntax tests passed');
 }
+
+// BUG-R6 (all files): every js/*.js and sw.js must parse and run on Safari 14 / iOS 14.
+// Optional chaining ?. and ?? are fine (Safari 13.1+).
+{
+  const { readdirSync } = await import('node:fs');
+  const files = readdirSync(new URL('../js/', import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`).concat('sw.js');
+  assert.ok(files.length >= 6, 'quét đủ các file js');
+  const BANNED = [
+    [/\.at\(/, 'Array/String.prototype.at (Safari 15.4)'],
+    [/\?\?=|\|\|=|&&=/, 'toán tử gán logic ??= ||= &&= (Safari 14 lỗi cú pháp)'],
+    [/\bstructuredClone\b/, 'structuredClone (Safari 15.4)'],
+    [/\bObject\.hasOwn\b/, 'Object.hasOwn (Safari 15.4)'],
+    [/\.findLast(Index)?\(/, 'findLast/findLastIndex (Safari 15.4)'],
+    [/\.replaceAll\(/, 'String.prototype.replaceAll'],
+    [/\.(toSorted|toReversed|toSpliced|with)\(/, 'mảng không đổi (Safari 16)'],
+    [/\bObject\.groupBy\b|\bMap\.groupBy\b/, 'groupBy (Safari 17.4)'],
+    [/\bcrypto\.randomUUID\b/, 'crypto.randomUUID (Safari 15.4)'],
+    [/\bAbortSignal\.timeout\b/, 'AbortSignal.timeout (Safari 16)'],
+    [/\.showModal\(|<dialog\b/, '<dialog> (Safari 15.4)'],
+    [/\(\?<[=!]/, 'RegExp lookbehind (Safari 16.4)'],
+    [/\bstatic\s*\{/, 'class static block (Safari 16.4)'],
+    [/\.#[A-Za-z_]|^\s*#[A-Za-z_]\w*\s*[=;(]/m, 'private field #x (Safari 14.1/15)'],
+    [/^(?:export\s+)?(?:(?:const|let|var)\s+[^=\n]+=\s*)?(?:for\s+)?await\b/m, 'top-level await (Safari 15)'],
+    [/\bPromise\.any\b|\bWeakRef\b|\bFinalizationRegistry\b/, 'Promise.any/WeakRef (Safari 14.1)'],
+  ];
+  for (const f of files) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    for (const [re, what] of BANNED) assert.equal(re.test(src), false, `${f}: ${what} không chạy trên iOS cũ`);
+  }
+  console.log('R6 all-files old iOS scan passed');
+}
