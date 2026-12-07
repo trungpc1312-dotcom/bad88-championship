@@ -30,7 +30,7 @@ test('AC2 + AC20: tứ kết chạm 21, bán kết 3 set chạm 15, đội thắ
   await expect(page.locator('#sa')).toHaveCount(0);
   // BTC chọn tay hai đội -> nhập được; 22–20 không hợp lệ (không deuce)
   await page.locator('#oa').selectOption({ index: 1 });
-  await page.locator('#ob').selectOption({ index: 6 });
+  await page.locator('#ob').selectOption({ index: 12 }) // C3: không ở trận tứ kết nào khác;
   await page.locator('#teams').click();
   await expect(page.locator('#toast')).toContainText('Đã lưu đội');
   await page.locator('.bcard[data-ko="QF1"]').click();

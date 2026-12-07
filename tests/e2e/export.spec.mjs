@@ -45,7 +45,7 @@ test('AC19: Copy kết quả đúng với dữ liệu (đang đá vòng bảng)'
   expect(text).not.toContain('Vô địch');
   expect(text).not.toContain('VÒNG LOẠI TRỰC TIẾP'); // groups not finished, no knockout result yet
   expect(lines).toContain('BẢNG A (3/6 trận)');
-  expect(lines).toContain('BẢNG B (0/6 trận)');
+  expect(lines).toContain('BẢNG B (0/10 trận)');
   expect(lines).toContain('BẢNG D (1/10 trận)');
   const a = lines.slice(lines.indexOf('BẢNG A (3/6 trận)') + 1, lines.indexOf('BẢNG A (3/6 trận)') + 5);
   // t01 2 wins; t04 1 win; t03 and t02 no win and never met → diff: t03 -4 before t02 -6.
@@ -67,18 +67,18 @@ test('AC19: Copy kết quả đúng với dữ liệu (giải đã xong)', async
   await expect.poll(() => page.evaluate(() => window.__copied)).not.toBeNull();
   const lines = (await page.evaluate(() => window.__copied)).split('\n');
   const L = (id) => label(s, id);
-  expect(lines).toContain(`🏆 Vô địch: ${L('t06')}`);
-  expect(lines).toContain(`🥈 Á quân: ${L('t10')}`);
+  expect(lines).toContain(`🏆 Vô địch: ${L('t07')}`);
+  expect(lines).toContain(`🥈 Á quân: ${L('t02')}`);
   const i = lines.indexOf('VÒNG LOẠI TRỰC TIẾP');
   expect(i).toBeGreaterThan(0);
   expect(lines.slice(i + 1, i + 8)).toEqual([
-    `Tứ kết 1: ${L('t01')} 15–21 ${L('t06')}`,
-    `Tứ kết 2: ${L('t09')} 21–12 ${L('t14')}`,
-    `Tứ kết 3: ${L('t05')} 21–19 ${L('t02')}`,
-    `Tứ kết 4: ${L('t13')} 8–21 ${L('t10')}`,
-    `Bán kết 1: ${L('t06')} 21–18 ${L('t09')}`,
-    `Bán kết 2: ${L('t05')} 5–21 ${L('t10')}`,
-    `Chung kết: ${L('t06')} 21–17 ${L('t10')}`,
+    `Tứ kết 1: ${L('t01')} 15–21 ${L('t07')}`,
+    `Tứ kết 2: ${L('t13')} 21–12 ${L('t06')}`,
+    `Tứ kết 3: ${L('t05')} 21–19 ${L('t14')}`,
+    `Tứ kết 4: ${L('t10')} 8–21 ${L('t02')}`,
+    `Bán kết 1: ${L('t07')} 21–18 ${L('t13')}`,
+    `Bán kết 2: ${L('t05')} 5–21 ${L('t02')}`,
+    `Chung kết: ${L('t07')} 21–17 ${L('t02')}`,
   ]);
   for (const g of ['A', 'B', 'C', 'D']) {
     const n = GROUP_TEAMS[g].length;
@@ -118,10 +118,10 @@ test('AC19: file Excel (CSV) các trận đúng với dữ liệu', async ({ pag
   // Last column: set scores of semi-finals/final (AC20); empty for group matches, quarter-finals and old one-score data.
   expect(rows[0]).toEqual(['Vòng', 'Trận', 'Đội 1', 'Điểm đội 1', 'Điểm đội 2', 'Đội 2', 'Người nhập', 'Giờ nhập', 'Điểm từng set']);
   const body = rows.slice(1);
-  expect(body).toHaveLength(28 + 7);
+  expect(body).toHaveLength(29 + 7);
   const byLabel = Object.fromEntries(Object.keys(s.teams).map((id) => [label(s, id), id]));
   let checked = 0;
-  for (const [round, no, t1, p1, p2, t2, by, at, sets] of body.slice(0, 28)) {
+  for (const [round, no, t1, p1, p2, t2, by, at, sets] of body.slice(0, 29)) {
     const g = round.replace('Bảng ', '');
     expect(sets).toBe('');
     expect(GROUP_TEAMS[g]).toContain(byLabel[t1]);
@@ -138,22 +138,22 @@ test('AC19: file Excel (CSV) các trận đúng với dữ liệu', async ({ pag
     expect(at).toBe(localStamp(st.at));
     checked++;
   }
-  expect(checked).toBe(27);
-  const ko = body.slice(28).map((r) => r.slice(0, 7));
+  expect(checked).toBe(28);
+  const ko = body.slice(29).map((r) => r.slice(0, 7));
   const L = (id) => label(s, id);
   expect(ko).toEqual([
-    ['Tứ kết 1', '', L('t01'), '15', '21', L('t06'), ''],
-    ['Tứ kết 2', '', L('t09'), '21', '12', L('t14'), ''],
-    ['Tứ kết 3', '', L('t05'), '21', '19', L('t02'), ''],
-    ['Tứ kết 4', '', L('t13'), '8', '21', L('t10'), ''],
-    ['Bán kết 1', '', L('t06'), '21', '18', L('t09'), 'Hà'],
-    ['Bán kết 2', '', L('t05'), '5', '21', L('t10'), ''],
-    ['Chung kết', '', L('t06'), '21', '17', L('t10'), ''],
+    ['Tứ kết 1', '', L('t01'), '15', '21', L('t07'), ''],
+    ['Tứ kết 2', '', L('t13'), '21', '12', L('t06'), ''],
+    ['Tứ kết 3', '', L('t05'), '21', '19', L('t14'), ''],
+    ['Tứ kết 4', '', L('t10'), '8', '21', L('t02'), ''],
+    ['Bán kết 1', '', L('t07'), '21', '18', L('t13'), 'Hà'],
+    ['Bán kết 2', '', L('t05'), '5', '21', L('t02'), ''],
+    ['Chung kết', '', L('t07'), '21', '17', L('t02'), ''],
   ]);
-  expect(body.slice(28).map((r) => r[8])).toEqual(['', '', '', '', '', '', '']); // old one-score records: no sets
-  // Seeded group scores are at 07:0x UTC on 1 Jan 2026 = 14:0x in Vietnam; KO scores at 1–7 ms after the epoch
+  expect(body.slice(29).map((r) => r[8])).toEqual(['', '', '', '', '', '', '']); // old one-score records: no sets
+  // Seeded group scores are on 1 Jan 2026 from 07:00 UTC (14:00 in Vietnam; the hour depends on how many were seeded before); KO scores at 1–7 ms after the epoch
   // (01/01/1970 08:00 in Vietnam, then UTC+8).
-  expect(body.slice(0, 28).filter((r) => r[7]).every((r) => /^01\/01\/2026 14:\d\d$/.test(r[7]))).toBe(true);
-  expect(body.slice(28).map((r) => r[7])).toEqual([1, 2, 3, 4, 5, 6, 7].map(localStamp));
+  expect(body.slice(0, 29).filter((r) => r[7]).every((r) => /^01\/01\/2026 \d\d:\d\d$/.test(r[7]))).toBe(true);
+  expect(body.slice(29).map((r) => r[7])).toEqual([1, 2, 3, 4, 5, 6, 7].map(localStamp));
   expect(errors).toEqual([]);
 });

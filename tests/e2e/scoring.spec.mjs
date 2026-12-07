@@ -27,7 +27,7 @@ test.describe('Nhập điểm vòng bảng', () => {
     await expect(recent).toContainText(label(s, 't01'));
     await expect(recent).toContainText(label(s, 't02'));
     await expect(recent.locator('b')).toHaveText(flip ? '15–21' : '21–15');
-    await expect(page.locator('.card', { hasText: 'trận' }).first()).toContainText('1 / 28 trận');
+    await expect(page.locator('.card', { hasText: 'trận' }).first()).toContainText('1 / 29 trận');
 
     const st = await getState(page);
     expect(st.scores[matchKey('t01', 't02')]).toMatchObject({ s1: 21, s2: 15, by: 'Trọng tài 1' });
@@ -163,7 +163,7 @@ test.describe('Hai người nhập cùng lúc', () => {
     await tab(page, 'home');
     await expect(page.locator('.recent')).toHaveCount(2);
     // The other tab's screen updates live when it is not editing.
-    await enterGroupScore(page, 't09', 't10', 21, 3);
+    await enterGroupScore(page, 't10', 't11', 21, 3);
     await expect(page2.locator('.recent')).toHaveCount(3);
     expect(errors).toEqual([]);
     expect(errors2).toEqual([]);

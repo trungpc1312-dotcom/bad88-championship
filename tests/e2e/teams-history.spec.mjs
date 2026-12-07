@@ -61,8 +61,8 @@ test.describe('AC11: đội', () => {
     expect(errors).toEqual([]);
   });
 
-  // BUG-T4 (fixed): the team sheet let you pick any group; nothing stopped a 5th team in A/B/C or a 6th in D.
-  test('không vượt số đội tối đa mỗi bảng (A/B/C: 4, D: 5)', async ({ page, errors }) => {
+  // BUG-T4 (fixed): the team sheet let you pick any group; nothing stopped a 5th team in A/B/C or a 6th in D (sizes now A 4, B 5, C 3, D 5).
+  test('không vượt số đội tối đa mỗi bảng (A 4, B 5, C 3, D 5)', async ({ page, errors }) => {
     await seed(page);
     await editTeam(page, 't13');
     await page.locator('#grp').selectOption('A');
@@ -104,7 +104,7 @@ test.describe('AC12: xóa đội', () => {
       await expect(page.locator('#view'), `tab ${t}`).not.toContainText('?');
     }
     await tab(page, 'home');
-    await expect(page.locator('.card', { hasText: 'trận' }).first()).toContainText('25 / 25 trận');
+    await expect(page.locator('.card', { hasText: 'trận' }).first()).toContainText('26 / 26 trận');
     await tab(page, 'bracket');
     expect((await readBracketCard(page, 'QF1'))[0].name).toBe(label(s, 't01'));
 

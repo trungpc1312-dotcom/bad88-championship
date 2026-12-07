@@ -7,10 +7,18 @@ những chỗ code chưa chắc khớp với luật giải.
 ## 1. Thể thức
 
 - 34 VĐV: Danh sách 1 (17) ghép với Danh sách 2 (17) thành **17 đội** đôi hỗn hợp. Mỗi VĐV chỉ ở 1 đội.
-- 4 bảng: A, B, C mỗi bảng 4 đội, D 5 đội. Vòng tròn một lượt trong bảng (bảng 4 đội: 6 trận, bảng 5: 10 trận; tổng 28 trận).
+- 4 bảng theo kết quả bốc thăm 07/12/2026: **A 4 đội, B 5, C 3, D 5**. Vòng tròn một lượt trong bảng
+  (bảng 3 đội: 3 trận, 4 đội: 6, 5 đội: 10; tổng 29 trận). Danh sách đội: `OFFICIAL_DRAW` trong `js/seed.js`,
+  nạp vào app bằng nút "Nạp kết quả bốc thăm chính thức" (tab Đội, phải gõ XOA, khôi phục được).
 - Vòng bảng + tứ kết: 1 set chạm 21 (không deuce). Bán kết + chung kết: 3 set chạm 15 (xem Q2).
 - Xếp hạng bảng: thắng = 1 điểm. Bằng điểm: (1) đối đầu giữa các đội bằng điểm, (2) hiệu số, (3) tổng điểm ghi được. Ban tổ chức có thể sửa tay thứ hạng.
-- Nhất, Nhì mỗi bảng vào tứ kết: TK1 A1–B2, TK2 C1–D2, TK3 B1–A2, TK4 D1–C2. BK1 = thắng TK1 vs thắng TK2, BK2 = thắng TK3 vs thắng TK4, rồi Chung kết.
+- 8 đội vào vòng loại trực tiếp (Trung gọi là "vòng 1/8", app ghi Tứ kết): Nhất + Nhì bảng A, B, D; Nhất bảng C;
+  và **đội hạng 3 tốt nhất của bảng B và D** (hai bảng cùng 5 đội, cùng 4 trận). So hạng 3: điểm, rồi hiệu số,
+  rồi tổng điểm ghi được (không có đối đầu vì khác bảng). Vẫn bằng hết: app hiện đội bảng B kèm cảnh báo,
+  BTC chọn tay ở Tứ kết 1.
+- Cặp đấu: TK1 A1–Hạng 3 tốt nhất B/D, TK2 D1–B2, TK3 B1–D2, TK4 C1–A2. BK1 = thắng TK1 vs thắng TK2,
+  BK2 = thắng TK3 vs thắng TK4, rồi Chung kết. Hai đội cùng bảng không gặp nhau ở trận đầu; Nhất và Nhì
+  cùng bảng ở hai nhánh khác nhau.
 - Giải thưởng hiển thị: Vô địch 1.000.000đ + HCV, Á quân 700.000đ.
 
 ## 2. Tiêu chí nghiệm thu (AC)
@@ -26,11 +34,12 @@ Nhập điểm
 Xếp hạng và nhánh đấu
 - AC7. Bảng xếp hạng tính đúng theo mục 1, kể cả 2 hoặc 3 đội bằng điểm.
 - AC8. Khi vòng bảng chưa xong thì tứ kết hiện đội tạm tính (đánh dấu "tạm"); xong bảng thì đội chính thức.
+  Đội hạng 3 tốt nhất B/D chỉ chính thức khi cả bảng B và D xong.
 - AC9. Đội thắng mỗi trận loại trực tiếp tự đi tiếp đúng nhánh; Chung kết có điểm thì hiện Vô địch và Á quân.
 - AC10. Sửa tay thứ hạng hoặc đội trong trận loại trực tiếp thì nhánh đấu đi theo lựa chọn tay; "Tự động" trả về như cũ.
 
 Đội
-- AC11. Không thể xếp một VĐV vào 2 đội; không vượt số đội tối đa mỗi bảng.
+- AC11. Không thể xếp một VĐV vào 2 đội; không vượt số đội tối đa mỗi bảng (A 4, B 5, C 3, D 5).
 - AC12. Xóa một đội thì các trận của đội không còn tính, app không lỗi.
 
 Lịch sử và an toàn dữ liệu
