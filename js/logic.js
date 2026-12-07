@@ -2,12 +2,20 @@
 
 export const GROUPS = ['A', 'B', 'C', 'D'];
 
-// Quarter-final pairings from the deck: TK1 A1-B2, TK2 C1-D2, TK3 B1-A2, TK4 D1-C2.
+// Official draw (07/12/2026): A 4 teams, B 5, C 3, D 5 = 17 teams.
+export const GROUP_SIZE = { A: 4, B: 5, C: 3, D: 5 };
+// Teams that go through straight from each group: A, B, D top 2; C winner only.
+export const ADVANCE = { A: 2, B: 2, C: 1, D: 2 };
+// The 8th team: the better 3rd-placed team of groups B and D (both 5 teams, 4 matches each).
+export const THIRD_FROM = ['B', 'D'];
+
+// Knockout of 8 teams (TK = "vòng 1/8" in the draw announcement). Teams of the same group
+// are in different halves (SF1 = TK1/TK2, SF2 = TK3/TK4) and never meet in their first match.
 export const QUARTERS = [
-  { id: 'QF1', label: 'Tứ kết 1', a: ['A', 1], b: ['B', 2] },
-  { id: 'QF2', label: 'Tứ kết 2', a: ['C', 1], b: ['D', 2] },
-  { id: 'QF3', label: 'Tứ kết 3', a: ['B', 1], b: ['A', 2] },
-  { id: 'QF4', label: 'Tứ kết 4', a: ['D', 1], b: ['C', 2] },
+  { id: 'QF1', label: 'Tứ kết 1', a: ['A', 1], b: ['T3', 'BD'] },
+  { id: 'QF2', label: 'Tứ kết 2', a: ['D', 1], b: ['B', 2] },
+  { id: 'QF3', label: 'Tứ kết 3', a: ['B', 1], b: ['D', 2] },
+  { id: 'QF4', label: 'Tứ kết 4', a: ['C', 1], b: ['A', 2] },
 ];
 
 export function matchKey(t1, t2) {
@@ -153,9 +161,26 @@ export function groupProgress(state) {
 
 // Who goes to each quarter-final slot, from the current standings.
 export function qualifier(state, g, place) {
+  if (g === 'T3') return bestThird(state);
   const st = standings(state, g);
   const row = st.rows[place - 1];
   return { teamId: row?.id || null, final: st.done };
+}
+
+// Best 3rd-placed team of groups B and D, by the group ranking criteria that apply across
+// groups: points, then point difference, then points scored. (Head-to-head does not exist
+// between groups.) Final only when both groups are done. tie = still fully level: the
+// earlier group (B) is shown and BTC picks the team by hand ("Đổi đội").
+export function bestThird(state) {
+  const rows = THIRD_FROM.map((g) => {
+    const r = standings(state, g).rows[2];
+    return r ? { id: r.id, group: g, pts: r.pts, diff: r.diff, pf: r.pf, played: r.played } : null;
+  }).filter(Boolean);
+  const cmp = (x, y) => y.pts - x.pts || y.diff - x.diff || y.pf - x.pf;
+  const sorted = [...rows].sort(cmp);
+  const tie = sorted.length > 1 && cmp(sorted[0], sorted[1]) === 0;
+  const final = THIRD_FROM.every((g) => isGroupDone(state, g));
+  return { teamId: sorted[0]?.id || null, final, tie, rows: sorted };
 }
 
 // One set "chạm N" without deuce: the winner has exactly N points, the loser 0..N-1.
@@ -229,6 +254,7 @@ export function koFormat(id) {
 export function sourceLabel(src) {
   const [k, v] = src;
   if (k === 'W') return `Thắng ${v.replace('QF', 'TK').replace('SF', 'BK')}`;
+  if (k === 'T3') return `Hạng 3 tốt nhất ${THIRD_FROM.join('/')}`;
   return `${v === 1 ? 'Nhất' : 'Nhì'} ${k}`;
 }
 

@@ -1,7 +1,7 @@
 // Shared helpers for the BAD88 E2E suite. Always opens the app with ?test (local store, no Firebase).
 import { test as base, expect } from '@playwright/test';
 import { seedState } from '../../js/seed.js';
-import { teamLabel, matchKey } from '../../js/logic.js';
+import { teamLabel, matchKey, GROUP_SIZE } from '../../js/logic.js';
 
 export { expect };
 // SHOW_BUGS=1 runs the BUG-T tests as normal tests, to see their real failure messages.
@@ -52,9 +52,9 @@ export async function makeTestData(page) {
   await expect(page.locator('#toast')).toContainText('17 đội');
 }
 
-// Deterministic draw: tNN = list-1 player aNN + list-2 player bNN. A t01-t04, B t05-t08, C t09-t12, D t13-t17.
+// Deterministic draw: tNN = list-1 player aNN + list-2 player bNN. A t01-t04, B t05-t09, C t10-t12, D t13-t17.
 export function fixedTeams() {
-  const sizes = { A: 4, B: 4, C: 4, D: 5 };
+  const sizes = GROUP_SIZE;
   const teams = {};
   let k = 0;
   for (const g of Object.keys(sizes)) {
@@ -66,7 +66,7 @@ export function fixedTeams() {
   }
   return teams;
 }
-export const GROUP_TEAMS = { A: ['t01', 't02', 't03', 't04'], B: ['t05', 't06', 't07', 't08'], C: ['t09', 't10', 't11', 't12'], D: ['t13', 't14', 't15', 't16', 't17'] };
+export const GROUP_TEAMS = { A: ['t01', 't02', 't03', 't04'], B: ['t05', 't06', 't07', 't08', 't09'], C: ['t10', 't11', 't12'], D: ['t13', 't14', 't15', 't16', 't17'] };
 export const groupOf = (id) => Object.keys(GROUP_TEAMS).find((g) => GROUP_TEAMS[g].includes(id));
 
 let clock = Date.UTC(2026, 0, 1, 7, 0, 0); // in the past, so scores entered during a test are the newest

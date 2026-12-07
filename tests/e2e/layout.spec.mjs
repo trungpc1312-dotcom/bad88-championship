@@ -1,5 +1,5 @@
 // AC16 (360/390px layout: no sideways scroll, no clipped text, tap targets ≥ 40px) and AC17 (no console errors).
-import { test, expect, seed, tab, tapEl, openApp, makeTestData, enterGroupScore, enterKoScore, smallTargets, clippedText, sheetSideScroll, noSideScroll, allGroupScores, sc, KEY, SHOW_BUGS } from './helpers.mjs';
+import { test, expect, seed, tab, tapEl, openApp, makeTestData, enterGroupScore, enterKoScore, smallTargets, clippedText, sheetSideScroll, noSideScroll, allGroupScores, sc, KEY, SHOW_BUGS, GROUP_TEAMS } from './helpers.mjs';
 import { seedState } from '../../js/seed.js';
 
 // Real players, paired longest short name with longest, and put in the qualifying places (order 1 and 2)
@@ -9,10 +9,9 @@ function longTeams() {
   const len = (id) => (pl[id].short || pl[id].name).length;
   const l1 = Object.keys(pl).filter((k) => pl[k].list === 1).sort((a, b) => len(b) - len(a));
   const l2 = Object.keys(pl).filter((k) => pl[k].list === 2).sort((a, b) => len(b) - len(a));
-  const slots = [['A', 1], ['B', 1], ['C', 1], ['D', 1], ['A', 2], ['B', 2], ['C', 2], ['D', 2], ['A', 3], ['B', 3], ['C', 3], ['D', 3], ['A', 4], ['B', 4], ['C', 4], ['D', 4], ['D', 5]];
+  const slots = [1, 2, 3, 4, 5].flatMap((o) => Object.keys(GROUP_TEAMS).filter((g) => o <= GROUP_TEAMS[g].length).map((g) => [g, o]));
   const teams = {};
-  const ids = { A: ['t01', 't02', 't03', 't04'], B: ['t05', 't06', 't07', 't08'], C: ['t09', 't10', 't11', 't12'], D: ['t13', 't14', 't15', 't16', 't17'] };
-  slots.forEach(([g, o], i) => { teams[ids[g][o - 1]] = { p1: l1[i], p2: l2[i], group: g, order: o }; });
+  slots.forEach(([g, o], i) => { teams[GROUP_TEAMS[g][o - 1]] = { p1: l1[i], p2: l2[i], group: g, order: o }; });
   return teams;
 }
 
