@@ -202,7 +202,7 @@ test('R17: xóa đội thì bỏ lựa chọn tay ở nhánh đấu, khôi phụ
 
   await page.locator('.tab[data-tab="bracket"]').click();
   await expect(page.locator('[data-ko="QF1"]')).not.toContainText('?');
-  await expect(page.locator('[data-ko="QF1"] .nm').first()).toHaveClass(/tmp/);
+  await expect(page.locator('[data-ko="QF1"] .nm').first()).toHaveClass(/src/);
 
   // Khôi phục mục xóa đội: đội và lựa chọn tay quay lại.
   await page.locator('.tab[data-tab="teams"]').click();

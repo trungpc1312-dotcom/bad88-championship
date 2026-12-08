@@ -75,16 +75,16 @@ test.describe('AC8: tứ kết tạm tính', () => {
     const scores = Object.fromEntries(Object.entries(all).filter(([k]) => k !== 't07_t08'));
     const s = await seed(page, { scores });
     await tab(page, 'bracket');
-    // QF1 = A1 vs best 3rd of B/D: B3 (t07) has 1 win so far, D3 (t15) 2 wins -> t15, still tentative.
+    // Group B unfinished: its slots (and the best 3rd of B/D) show the place, not a tentative team (Trung 08/12).
     let qf1 = await readBracketCard(page, 'QF1');
-    expect(qf1[0]).toMatchObject({ name: label(s, 't01'), tmp: false });
-    expect(qf1[1]).toMatchObject({ name: label(s, 't15'), tmp: true });
+    expect(qf1[0]).toMatchObject({ name: label(s, 't01'), src: false });
+    expect(qf1[1]).toMatchObject({ name: 'Hạng 3 tốt nhất B/D', src: true });
     const qf2 = await readBracketCard(page, 'QF2');
-    expect(qf2[0]).toMatchObject({ name: label(s, 't13'), tmp: false });
-    expect(qf2[1]).toMatchObject({ name: label(s, 't06'), tmp: true });
+    expect(qf2[0]).toMatchObject({ name: label(s, 't13'), src: false });
+    expect(qf2[1]).toMatchObject({ name: 'Nhì bảng B', src: true });
     const qf3 = await readBracketCard(page, 'QF3');
-    expect(qf3[0]).toMatchObject({ name: label(s, 't05'), tmp: true });
-    expect(qf3[1]).toMatchObject({ name: label(s, 't14'), tmp: false });
+    expect(qf3[0]).toMatchObject({ name: 'Nhất bảng B', src: true });
+    expect(qf3[1]).toMatchObject({ name: label(s, 't14'), src: false });
     // The knockout sheet warns that the teams can still change, and score entry waits until both teams are final.
     await tapEl(page.locator('.bcard[data-ko="QF1"]'));
     await expect(page.locator('#sheet .banner')).toContainText('chưa xong');
@@ -99,32 +99,29 @@ test.describe('AC8: tứ kết tạm tính', () => {
     await enterGroupScore(page, 't07', 't08', 21, 12);
     await tab(page, 'bracket');
     qf1 = await readBracketCard(page, 'QF1');
-    expect(qf1[1]).toMatchObject({ name: label(s, 't15'), tmp: false });
+    expect(qf1[1]).toMatchObject({ name: label(s, 't15'), src: false });
     await tab(page, 'home');
     await expect(page.locator('.match.ko[data-ko="QF1"]')).toHaveCount(1);
     await expect(page.locator('.match.ko[data-ko="QF1"]')).not.toContainText('tạm');
     expect(errors).toEqual([]);
   });
 
-  // BUG-T2 (fixed): on phones (vertical bracket) a tentative team was only set in italics; there was no "tạm" mark
-  // and no legend explaining the italics (the legend existed only in the ≥760px layout).
-  test('trên điện thoại, đội tạm tính có chữ "tạm" (hoặc chú thích) trên sơ đồ', async ({ page, errors }) => {
-    await seed(page, { scores: Object.fromEntries([sc('t01', 't02', 21, 10)]) });
+  // BUG-T2 → Trung 08/12: before the groups finish, the bracket shows places (Nhất bảng A…), never tentative names.
+  test('trên điện thoại, vòng bảng chưa xong thì sơ đồ ghi vị trí, không hiện tên đội tạm', async ({ page, errors }) => {
+    const s = await seed(page, { scores: Object.fromEntries([sc('t01', 't02', 21, 10)]) });
     await tab(page, 'bracket');
-    const qf1 = await readBracketCard(page, 'QF1');
-    expect(qf1[0].tmp).toBe(true);
-    const marked = (await page.locator('.bcard[data-ko="QF1"]').innerText()).includes('tạm')
-      || (await page.locator('#view').innerText()).includes('tạm tính');
-    expect(marked, 'đội tạm tính phải được đánh dấu "tạm"').toBe(true);
-    // Each tentative name has its own tag, and a one-line legend explains it.
-    await expect(page.locator('.bcard[data-ko="QF1"] .bt').first().locator('.tag')).toHaveText('tạm');
-    await expect(page.locator('.vlegend')).toContainText('vòng bảng chưa xong');
-    // Once every group is finished there is no tag and no legend.
+    const want = { QF1: ['Nhất bảng A', 'Hạng 3 tốt nhất B/D'], QF2: ['Nhất bảng D', 'Nhì bảng B'], QF3: ['Nhất bảng B', 'Nhì bảng D'], QF4: ['Nhất bảng C', 'Nhì bảng A'] };
+    for (const [id, names] of Object.entries(want)) {
+      expect((await readBracketCard(page, id)).map((x) => x.name), id).toEqual(names);
+    }
+    await expect(page.locator('.bcard[data-ko="QF1"]')).not.toContainText(label(s, 't01'));
+    await expect(page.locator('.bcard .tag')).toHaveCount(0);
+    // Once every group is finished the teams appear.
     await seed(page, { scores: allGroupScores() });
     await tab(page, 'bracket');
-    await expect(page.locator('.bcard[data-ko="QF1"]')).not.toContainText('tạm');
+    expect((await readBracketCard(page, 'QF1')).map((x) => x.src)).toEqual([false, false]);
+    expect((await readBracketCard(page, 'QF1'))[0].name).toBe(label(s, 't01'));
     await expect(page.locator('.bcard .tag')).toHaveCount(0);
-    await expect(page.locator('.vlegend')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });

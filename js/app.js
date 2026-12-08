@@ -154,8 +154,9 @@ function koCard(m) {
   const s = m.score;
   const a = m.A.teamId;
   const b = m.B.teamId;
-  const name = (side, src) => side.teamId
-    ? `${esc(teamLabel(state, side.teamId))}${!side.final ? ' <span class="tag orange">tạm</span>' : ''}${side.manual ? ' <span class="tag">sửa tay</span>' : ''}`
+  // Until the group stage decides a slot, show its place (Nhất A, Hạng 3 tốt nhất B/D…), not a tentative team.
+  const name = (side, src) => side.teamId && side.final
+    ? `${esc(teamLabel(state, side.teamId))}${side.manual ? ' <span class="tag">sửa tay</span>' : ''}`
     : `<span class="muted">${esc(sourceLabel(src))}</span>`;
   const aw = s && m.winner && m.winner === a;
   const bw = s && m.winner && m.winner === b;
@@ -233,8 +234,9 @@ function bracketCard(m) {
   const s = m.score;
   const line = (side, src, val) => {
     const won = s && m.winner && m.winner === side.teamId;
-    const name = side.teamId
-      ? `<span class="nm ${!side.final ? 'tmp' : ''}">${esc(teamLabel(state, side.teamId))}</span>${!side.final ? '<span class="tag orange">tạm</span>' : ''}`
+    // Place name (Nhất bảng A, Hạng 3 tốt nhất B/D…) until the slot is final; then the team.
+    const name = side.teamId && side.final
+      ? `<span class="nm">${esc(teamLabel(state, side.teamId))}</span>`
       : `<span class="nm src">${esc(sourceLabel(src).replace(/^(Nhất|Nhì) /, '$1 bảng '))}</span>`;
     return `<div class="bt ${s && !m.stale ? (won ? 'win' : 'lose') : ''}">${name}${s ? `<b>${esc(val)}</b>` : ''}</div>`;
   };
@@ -270,7 +272,6 @@ function thirdTieNote() {
 function viewBracketVertical() {
   const ko = resolveKO(state);
   const c = (id) => bracketCard(ko[id]);
-  const tmp = KO.some((m) => [ko[m.id].A, ko[m.id].B].some((x) => x.teamId && !x.final));
   return `
     <h2>Sơ đồ vòng chung kết</h2>
     <div class="vb">
@@ -284,7 +285,6 @@ function viewBracketVertical() {
       <div class="vjoin up"></div>
       <div class="vrow two">${c('QF3')}${c('QF4')}</div>
     </div>
-    ${tmp ? '<div class="small muted vlegend"><span class="tag orange">tạm</span> = vòng bảng chưa xong, có thể đổi</div>' : ''}
     ${thirdTieNote()}
     <div class="small muted" style="margin:12px 4px 0;text-align:center">Chạm vào trận để nhập điểm hoặc đổi đội.</div>
     ${champBlock()}`;
@@ -315,7 +315,7 @@ function viewBracketWide() {
       <div class="bcol qf">${c('QF3')}${c('QF4')}</div>
     </div></div>
     <div class="card small muted" style="margin-top:12px">
-      Chạm vào một trận để nhập điểm hoặc đổi đội. Tên in nghiêng là tạm tính vì vòng bảng chưa xong.
+      Chạm vào một trận để nhập điểm hoặc đổi đội. Vòng bảng chưa xong thì ghi vị trí (Nhất A, Nhì B…), xong thì hiện tên đội.
       Nhất và Nhì cùng bảng ở hai nhánh khác nhau, chỉ có thể gặp lại ở Chung kết.
     </div>
     ${thirdTieNote()}

@@ -33,7 +33,8 @@ Nhập điểm
 
 Xếp hạng và nhánh đấu
 - AC7. Bảng xếp hạng tính đúng theo mục 1, kể cả 2 hoặc 3 đội bằng điểm.
-- AC8. Khi vòng bảng chưa xong thì tứ kết hiện đội tạm tính (đánh dấu "tạm"); xong bảng thì đội chính thức.
+- AC8. Khi vòng bảng chưa xong thì tứ kết ghi vị trí vòng bảng (Nhất A, Nhì B, Hạng 3 tốt nhất B/D…), không hiện
+  tên đội tạm (Trung chốt 08/12); xong bảng thì hiện tên đội chính thức.
   Đội hạng 3 tốt nhất B/D chỉ chính thức khi cả bảng B và D xong.
 - AC9. Đội thắng mỗi trận loại trực tiếp tự đi tiếp đúng nhánh; Chung kết có điểm thì hiện Vô địch và Á quân.
 - AC10. Sửa tay thứ hạng hoặc đội trong trận loại trực tiếp thì nhánh đấu đi theo lựa chọn tay; "Tự động" trả về như cũ.
