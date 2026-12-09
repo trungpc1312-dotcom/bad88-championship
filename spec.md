@@ -16,9 +16,10 @@ những chỗ code chưa chắc khớp với luật giải.
   và **đội hạng 3 tốt nhất của bảng B và D** (hai bảng cùng 5 đội, cùng 4 trận). So hạng 3: điểm, rồi hiệu số,
   rồi tổng điểm ghi được (không có đối đầu vì khác bảng). Vẫn bằng hết: app hiện đội bảng B kèm cảnh báo,
   BTC chọn tay ở Tứ kết 1.
-- Cặp đấu: TK1 A1–Hạng 3 tốt nhất B/D, TK2 D1–B2, TK3 B1–D2, TK4 C1–A2. BK1 = thắng TK1 vs thắng TK2,
-  BK2 = thắng TK3 vs thắng TK4, rồi Chung kết. Hai đội cùng bảng không gặp nhau ở trận đầu; Nhất và Nhì
-  cùng bảng ở hai nhánh khác nhau.
+- Cặp đấu (Trung chốt 09/12, nhánh A–C và B–D): Hạng 3 tốt nhất B/D được tính là Nhì bảng C.
+  TK1 A1–Hạng 3 tốt nhất B/D (Nhì C), TK2 C1–A2, TK3 B1–D2, TK4 D1–B2. BK1 = thắng TK1 vs thắng TK2 (nhánh A–C),
+  BK2 = thắng TK3 vs thắng TK4 (nhánh B–D), rồi Chung kết. Hai đội cùng bảng không gặp nhau ở trận đầu;
+  Nhất và Nhì cùng bảng có thể gặp lại ở Bán kết (Trung đã biết và chấp nhận).
 - Giải thưởng hiển thị: Vô địch 1.000.000đ + HCV, Á quân 700.000đ.
 
 ## 2. Tiêu chí nghiệm thu (AC)

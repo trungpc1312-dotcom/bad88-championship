@@ -60,8 +60,9 @@ test('bảng C chỉ Nhất đi tiếp; bảng B/D tô thêm đội hạng 3 t�
   await tab(page, 'bracket');
   const qf1 = await readBracketCard(page, 'QF1');
   expect(qf1.map((x) => x.name)).toEqual([label(s, 't01'), label(s, 't15')]);
-  const qf4 = await readBracketCard(page, 'QF4');
-  expect(qf4.map((x) => x.name)).toEqual([label(s, 't10'), label(s, 't02')]);
+  // Nhánh A–C (Trung 09/12): TK2 = Nhất C – Nhì A
+  const qf2 = await readBracketCard(page, 'QF2');
+  expect(qf2.map((x) => x.name)).toEqual([label(s, 't10'), label(s, 't02')]);
   await expect(page.locator('#view')).not.toContainText('bằng nhau cả điểm');
   expect(errors).toEqual([]);
 });

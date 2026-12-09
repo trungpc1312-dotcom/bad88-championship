@@ -79,9 +79,9 @@ test.describe('AC8: tứ kết tạm tính', () => {
     let qf1 = await readBracketCard(page, 'QF1');
     expect(qf1[0]).toMatchObject({ name: label(s, 't01'), src: false });
     expect(qf1[1]).toMatchObject({ name: 'Hạng 3 tốt nhất B/D', src: true });
-    const qf2 = await readBracketCard(page, 'QF2');
-    expect(qf2[0]).toMatchObject({ name: label(s, 't13'), src: false });
-    expect(qf2[1]).toMatchObject({ name: 'Nhì bảng B', src: true });
+    const qf4 = await readBracketCard(page, 'QF4');
+    expect(qf4[0]).toMatchObject({ name: label(s, 't13'), src: false });
+    expect(qf4[1]).toMatchObject({ name: 'Nhì bảng B', src: true });
     const qf3 = await readBracketCard(page, 'QF3');
     expect(qf3[0]).toMatchObject({ name: 'Nhất bảng B', src: true });
     expect(qf3[1]).toMatchObject({ name: label(s, 't14'), src: false });
@@ -110,7 +110,7 @@ test.describe('AC8: tứ kết tạm tính', () => {
   test('trên điện thoại, vòng bảng chưa xong thì sơ đồ ghi vị trí, không hiện tên đội tạm', async ({ page, errors }) => {
     const s = await seed(page, { scores: Object.fromEntries([sc('t01', 't02', 21, 10)]) });
     await tab(page, 'bracket');
-    const want = { QF1: ['Nhất bảng A', 'Hạng 3 tốt nhất B/D'], QF2: ['Nhất bảng D', 'Nhì bảng B'], QF3: ['Nhất bảng B', 'Nhì bảng D'], QF4: ['Nhất bảng C', 'Nhì bảng A'] };
+    const want = { QF1: ['Nhất bảng A', 'Hạng 3 tốt nhất B/D'], QF2: ['Nhất bảng C', 'Nhì bảng A'], QF3: ['Nhất bảng B', 'Nhì bảng D'], QF4: ['Nhất bảng D', 'Nhì bảng B'] };
     for (const [id, names] of Object.entries(want)) {
       expect((await readBracketCard(page, id)).map((x) => x.name), id).toEqual(names);
     }
@@ -132,7 +132,8 @@ test.describe('AC9: nhánh loại trực tiếp', () => {
     await tab(page, 'bracket');
     // Seeds from the standings: A1 t01, A2 t02, B1 t05, B2 t06, C1 t10, D1 t13, D2 t14; best 3rd: B3 t07 and
     // D3 t15 fully level -> group B first (BTC can pick by hand).
-    const pairs = { QF1: ['t01', 't07'], QF2: ['t13', 't06'], QF3: ['t05', 't14'], QF4: ['t10', 't02'] };
+    // Trung 09/12: nhánh A–C (TK1, TK2) và B–D (TK3, TK4).
+    const pairs = { QF1: ['t01', 't07'], QF2: ['t10', 't02'], QF3: ['t05', 't14'], QF4: ['t13', 't06'] };
     for (const [id, [a, b]] of Object.entries(pairs)) {
       const c = await readBracketCard(page, id);
       expect(c.map((x) => x.name), id).toEqual([label(s, a), label(s, b)]);
@@ -142,14 +143,14 @@ test.describe('AC9: nhánh loại trực tiếp', () => {
     expect(sf1.map((x) => x.name)).toEqual(['Thắng TK1', 'Thắng TK2']);
 
     await enterKoScore(page, 'QF1', 15, 21); // t07
-    await enterKoScore(page, 'QF2', 21, 12); // t13
+    await enterKoScore(page, 'QF2', 21, 12); // t10
     await enterKoScore(page, 'QF3', 21, 19); // t05
-    await enterKoScore(page, 'QF4', 8, 21); // t02
+    await enterKoScore(page, 'QF4', 8, 21); // t06
     await tab(page, 'bracket');
     const qf1 = await readBracketCard(page, 'QF1');
     expect(qf1).toMatchObject([{ win: false, text: `${label(s, 't01')}15` }, { win: true, text: `${label(s, 't07')}21` }]);
-    expect((await readBracketCard(page, 'SF1')).map((x) => x.name)).toEqual([label(s, 't07'), label(s, 't13')]);
-    expect((await readBracketCard(page, 'SF2')).map((x) => x.name)).toEqual([label(s, 't05'), label(s, 't02')]);
+    expect((await readBracketCard(page, 'SF1')).map((x) => x.name)).toEqual([label(s, 't07'), label(s, 't10')]);
+    expect((await readBracketCard(page, 'SF2')).map((x) => x.name)).toEqual([label(s, 't05'), label(s, 't06')]);
     expect((await readBracketCard(page, 'F')).map((x) => x.name)).toEqual(['Thắng BK1', 'Thắng BK2']);
     await expect(page.locator('.card.champ')).toHaveCount(0);
     await tab(page, 'home');
@@ -167,11 +168,11 @@ test.describe('AC9: nhánh loại trực tiếp', () => {
     }, KEY);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await tab(page, 'bracket');
-    expect((await readBracketCard(page, 'F')).map((x) => [x.name, x.win])).toEqual([[label(s, 't07'), true], [label(s, 't02'), false]]);
+    expect((await readBracketCard(page, 'F')).map((x) => [x.name, x.win])).toEqual([[label(s, 't07'), true], [label(s, 't06'), false]]);
     const champ = page.locator('.card.champ');
     await expect(champ.locator('.champ-name')).toHaveText(label(s, 't07'));
     await expect(champ).toContainText('1.000.000đ + HCV');
-    await expect(champ.locator('.runner')).toContainText(`Á quân: ${label(s, 't02')}`);
+    await expect(champ.locator('.runner')).toContainText(`Á quân: ${label(s, 't06')}`);
     await expect(champ.locator('.runner')).toContainText('700.000đ');
     await noSideScroll(page);
     await tab(page, 'home');
@@ -232,7 +233,7 @@ test.describe('AC10: sửa tay', () => {
     await expect(page.locator('#view')).toContainText('Thứ hạng đang được sửa tay');
     await tab(page, 'bracket');
     expect((await readBracketCard(page, 'QF1'))[0].name).toBe(label(s, 't03'));
-    expect((await readBracketCard(page, 'QF4'))[1].name).toBe(label(s, 't01'));
+    expect((await readBracketCard(page, 'QF2'))[1].name).toBe(label(s, 't01'));
 
     await tab(page, 'groups');
     await page.locator('[data-rank="A"]').click();
@@ -243,7 +244,7 @@ test.describe('AC10: sửa tay', () => {
     await expect(page.locator('#view')).not.toContainText('Thứ hạng đang được sửa tay');
     await tab(page, 'bracket');
     expect((await readBracketCard(page, 'QF1'))[0].name).toBe(label(s, 't01'));
-    expect((await readBracketCard(page, 'QF4'))[1].name).toBe(label(s, 't02'));
+    expect((await readBracketCard(page, 'QF2'))[1].name).toBe(label(s, 't02'));
     const logs = await getLogs(page);
     expect(logs.map((l) => l.text)).toEqual(['Bảng A: dùng lại thứ hạng tự động', expect.stringContaining('Sửa tay thứ hạng bảng A')]);
     expect(errors).toEqual([]);
@@ -256,7 +257,7 @@ test.describe('AC10: sửa tay', () => {
     await page.locator('#oa').selectOption('t11');
     await page.locator('#teams').click();
     await expect(page.locator('#sheet')).toBeHidden();
-    expect((await readBracketCard(page, 'QF2')).map((x) => x.name)).toEqual([label(s, 't11'), label(s, 't06')]);
+    expect((await readBracketCard(page, 'QF2')).map((x) => x.name)).toEqual([label(s, 't11'), label(s, 't02')]);
     await tab(page, 'home');
     await expect(page.locator('.match.ko[data-ko="QF2"]')).toContainText('sửa tay');
 
@@ -275,13 +276,13 @@ test.describe('AC10: sửa tay', () => {
     await page.locator('#oa').selectOption('');
     await page.locator('#teams').click();
     await expect(page.locator('#sheet')).toBeHidden();
-    expect((await readBracketCard(page, 'QF2')).map((x) => x.name)).toEqual([label(s, 't13'), label(s, 't06')]);
+    expect((await readBracketCard(page, 'QF2')).map((x) => x.name)).toEqual([label(s, 't10'), label(s, 't02')]);
     await tapEl(page.locator('.bcard[data-ko="SF2"]'));
     await page.locator('#ob').selectOption('');
     await page.locator('#teams').click();
     await expect(page.locator('#sheet')).toBeHidden();
     expect((await readBracketCard(page, 'SF2')).map((x) => x.name)).toEqual(['Thắng TK3', 'Thắng TK4']);
-    // The QF2 score belongs to t11–t06. Back on "Tự động" (t13–t06) it no longer counts: no winner, SF1 waits,
+    // The QF2 score belongs to t11–t02. Back on "Tự động" (t10–t02) it no longer counts: no winner, SF1 waits,
     // and the match is flagged on the bracket and on the home screen so someone checks it.
     expect((await readBracketCard(page, 'QF2')).some((x) => x.win)).toBe(false);
     await expect(page.locator('.bcard[data-ko="QF2"] .ko-stale')).toHaveText('Đội đã thay đổi, kiểm tra lại');
@@ -302,11 +303,11 @@ test.describe('AC10: sửa tay', () => {
     // The error is shown in the sheet, next to the team pickers.
     await expect(page.locator('#sheet #perr')).toContainText('Hai đội phải khác nhau');
     await expect(page.locator('#sheet')).toBeVisible();
-    // Nor a team that already plays another quarter-final (t10 = C1 is in Tứ kết 4).
+    // Nor a team that already plays another quarter-final (t10 = C1 is in Tứ kết 2).
     await page.locator('#oa').selectOption('t10');
     await page.locator('#ob').selectOption('');
     await page.locator('#teams').click();
-    await expect(page.locator('#sheet #perr')).toContainText('Tứ kết 4');
+    await expect(page.locator('#sheet #perr')).toContainText('Tứ kết 2');
     expect((await getState(page)).ko?.QF1).toBeUndefined();
     expect(errors).toEqual([]);
   });
