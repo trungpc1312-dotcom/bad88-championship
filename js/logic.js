@@ -9,13 +9,15 @@ export const ADVANCE = { A: 2, B: 2, C: 1, D: 2 };
 // The 8th team: the better 3rd-placed team of groups B and D (both 5 teams, 4 matches each).
 export const THIRD_FROM = ['B', 'D'];
 
-// Knockout of 8 teams (TK = "vòng 1/8" in the draw announcement). Teams of the same group
-// are in different halves (SF1 = TK1/TK2, SF2 = TK3/TK4) and never meet in their first match.
+// Knockout of 8 teams (TK = "vòng 1/8" in the draw announcement). Trung 09/12: halves A–C and B–D.
+// The best 3rd of B/D counts as "Nhì C" (group C sends no runner-up). SF1 = TK1/TK2 (A–C),
+// SF2 = TK3/TK4 (B–D). Same group never meets in its first match; the winner and runner-up of a
+// group are in the same half and can meet again in the semi-final (Trung accepted this).
 export const QUARTERS = [
   { id: 'QF1', label: 'Tứ kết 1', a: ['A', 1], b: ['T3', 'BD'] },
-  { id: 'QF2', label: 'Tứ kết 2', a: ['D', 1], b: ['B', 2] },
+  { id: 'QF2', label: 'Tứ kết 2', a: ['C', 1], b: ['A', 2] },
   { id: 'QF3', label: 'Tứ kết 3', a: ['B', 1], b: ['D', 2] },
-  { id: 'QF4', label: 'Tứ kết 4', a: ['C', 1], b: ['A', 2] },
+  { id: 'QF4', label: 'Tứ kết 4', a: ['D', 1], b: ['B', 2] },
 ];
 
 export function matchKey(t1, t2) {

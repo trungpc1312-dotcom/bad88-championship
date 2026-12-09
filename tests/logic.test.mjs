@@ -37,15 +37,18 @@ import { resolveKO, champion, GROUP_SIZE } from '../js/logic.js';
   let r = resolveKO(st);
   // B3 and D3 fully level here (2 wins, +0, 62) -> B3 (group order); BTC picks by hand.
   assert.equal(r.QF1.A.teamId, 'A1'); assert.equal(r.QF1.B.teamId, 'B3');
-  assert.equal(r.QF2.A.teamId, 'D1'); assert.equal(r.QF2.B.teamId, 'B2');
+  // Trung 09/12: halves A–C (TK1, TK2) and B–D (TK3, TK4)
+  assert.equal(r.QF2.A.teamId, 'C1'); assert.equal(r.QF2.B.teamId, 'A2');
   assert.equal(r.QF3.A.teamId, 'B1'); assert.equal(r.QF3.B.teamId, 'D2');
-  assert.equal(r.QF4.A.teamId, 'C1'); assert.equal(r.QF4.B.teamId, 'A2');
+  assert.equal(r.QF4.A.teamId, 'D1'); assert.equal(r.QF4.B.teamId, 'B2');
   assert.equal(r.SF1.A.teamId, null);
   st.ko = { QF1:{score:{a:21,b:15}}, QF2:{score:{a:12,b:21}}, QF3:{score:{a:21,b:3}}, QF4:{score:{a:21,b:19}}, SF1:{score:{a:21,b:18}}, SF2:{score:{a:5,b:21}}, F:{score:{a:21,b:23}} };
   r = resolveKO(st);
-  assert.equal(r.SF1.B.teamId, 'B2');
-  assert.equal(r.F.A.teamId, 'A1'); assert.equal(r.F.B.teamId, 'C1');
-  assert.deepEqual(champion(st), { winner: 'C1', runnerUp: 'A1' });
+  // A1 and A2 meet again in the semi-final (accepted by Trung)
+  assert.equal(r.SF1.A.teamId, 'A1'); assert.equal(r.SF1.B.teamId, 'A2');
+  assert.equal(r.SF2.A.teamId, 'B1'); assert.equal(r.SF2.B.teamId, 'D1');
+  assert.equal(r.F.A.teamId, 'A1'); assert.equal(r.F.B.teamId, 'D1');
+  assert.deepEqual(champion(st), { winner: 'D1', runnerUp: 'A1' });
   // manual override of a slot
   st.ko.QF1.a = 'A3';
   assert.equal(resolveKO(st).QF1.A.teamId, 'A3');
@@ -107,14 +110,14 @@ import { validateSet, validateBestOf3, setsWon, setsText, koFormat, KO } from '.
     F:{score:{a:2,b:1,sets:S([15,10],[12,15],[15,9])}},
   } };
   const r = resolveKO(st);
-  assert.equal(r.SF1.winner, 'B2');
+  assert.equal(r.SF1.winner, 'A2');
   assert.equal(r.SF2.winner, 'B1');
-  assert.equal(r.F.A.teamId, 'B2'); assert.equal(r.F.B.teamId, 'B1');
+  assert.equal(r.F.A.teamId, 'A2'); assert.equal(r.F.B.teamId, 'B1');
   assert.deepEqual(r.F.score.sets, S([15,10],[12,15],[15,9]));
-  assert.deepEqual(champion(st), { winner: 'B2', runnerUp: 'B1' });
+  assert.deepEqual(champion(st), { winner: 'A2', runnerUp: 'B1' });
   // old record (single score, no sets) still resolves
   st.ko.F = { score: { a: 18, b: 21 } };
-  assert.deepEqual(champion(st), { winner: 'B1', runnerUp: 'B2' });
+  assert.deepEqual(champion(st), { winner: 'B1', runnerUp: 'A2' });
   console.log('best-of-3 knockout tests passed');
 }
 
@@ -178,7 +181,7 @@ const fullState = () => {
   assert.equal(koPickError(st, 'QF1', 'A3', ''), null, 'chọn hợp lệ');
   assert.match(koPickError(st, 'QF1', 'B3', '') || '', /khác nhau/, 'chọn tay trùng đội tự động bên kia');
   assert.match(koPickError(st, 'QF1', 'B1', '') || '', /Tứ kết 3/, 'B1 đang ở TK3');
-  assert.match(koPickError(st, 'QF1', '', 'C1') || '', /Tứ kết 4/, 'C1 đang ở TK4');
+  assert.match(koPickError(st, 'QF1', '', 'C1') || '', /Tứ kết 2/, 'C1 đang ở TK2');
   // semi-finals: SF2 gets QF3/QF4 winners; picking one of them for SF1 is rejected
   st.ko = { QF1:{score:{a:21,b:15}}, QF2:{score:{a:12,b:21}}, QF3:{score:{a:21,b:3}}, QF4:{score:{a:21,b:19}} };
   assert.match(koPickError(st, 'SF1', 'B1', '') || '', /Bán kết 2/);
@@ -265,13 +268,17 @@ import { officialDraw, seedState, testTeams, OFFICIAL_DRAW } from '../js/seed.js
   // every KO slot: 7 direct places + the best 3rd, each exactly once
   const slots = QUARTERS.flatMap((q) => [q.a, q.b]).map((x) => x.join(''));
   assert.deepEqual([...slots].sort(), ['A1', 'A2', 'B1', 'B2', 'C1', 'D1', 'D2', 'T3BD']);
-  // same group never meets in the first KO match; top 2 of a group in different halves
+  // Trung 09/12: exact pairings, halves A–C (SF1) and B–D (SF2); best 3rd of B/D plays as "Nhì C".
+  assert.deepEqual(QUARTERS.map((q) => [q.id, q.a.join(''), q.b.join('')]), [
+    ['QF1', 'A1', 'T3BD'], ['QF2', 'C1', 'A2'], ['QF3', 'B1', 'D2'], ['QF4', 'D1', 'B2'],
+  ]);
   const half = (src) => (['QF1', 'QF2'].includes(QUARTERS.find((q) => q.a === src || q.b === src).id) ? 1 : 2);
   for (const q of QUARTERS) assert.notEqual(q.a[0], q.b[0], `${q.id} cùng bảng`);
-  for (const g of ['A', 'B', 'D']) {
-    const [s1, s2] = [1, 2].map((p) => QUARTERS.flatMap((q) => [q.a, q.b]).find((x) => x[0] === g && x[1] === p));
-    assert.notEqual(half(s1), half(s2), `Nhất/Nhì ${g} cùng nhánh`);
+  for (const src of QUARTERS.flatMap((q) => [q.a, q.b])) {
+    assert.equal(half(src), ['A', 'C', 'T3'].includes(src[0]) ? 1 : 2, `${src.join('')} sai nhánh`);
   }
+  assert.deepEqual(KO.find((m) => m.id === 'SF1').a, ['W', 'QF1']); assert.deepEqual(KO.find((m) => m.id === 'SF1').b, ['W', 'QF2']);
+  assert.deepEqual(KO.find((m) => m.id === 'SF2').a, ['W', 'QF3']); assert.deepEqual(KO.find((m) => m.id === 'SF2').b, ['W', 'QF4']);
   assert.equal(sourceLabel(['T3', 'BD']), 'Hạng 3 tốt nhất B/D');
 
   const st = fullState();

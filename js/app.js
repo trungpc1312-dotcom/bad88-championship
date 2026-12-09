@@ -193,7 +193,7 @@ function viewGroups() {
   const ms = groupMatches(state, g);
   const third = THIRD_FROM.includes(g) ? bestThird(state) : null;
   const qualifies = (r) => r.rank <= ADVANCE[g] || (third && r.rank === 3 && third.teamId === r.id);
-  const legend = `${ADVANCE[g] === 1 ? 'Nhất' : 'Nhất, Nhì'} vào tứ kết${third ? ` · Hạng 3 tốt hơn của bảng ${THIRD_FROM.join(' và ')} cũng vào` : ''} · Bằng điểm xét đối đầu, rồi hiệu số`;
+  const legend = `${ADVANCE[g] === 1 ? 'Nhất' : 'Nhất, Nhì'} vào tứ kết${third ? ` · Hạng 3 tốt hơn của bảng ${THIRD_FROM.join(' và ')} cũng vào` : ''}${ADVANCE[g] === 1 && THIRD_FROM.length ? ` · Hạng 3 tốt nhất ${THIRD_FROM.join('/')} thay Nhì ${g}` : ''} · Bằng điểm xét đối đầu, rồi hiệu số`;
   const seg = GROUPS.map((x) => {
     const n = teamsInGroup(state, x).length;
     return `<button data-group="${x}" class="${x === g ? 'active' : ''}">${x}<small>${n} đội</small></button>`;
@@ -286,7 +286,7 @@ function viewBracketVertical() {
       <div class="vrow two">${c('QF3')}${c('QF4')}</div>
     </div>
     ${thirdTieNote()}
-    <div class="small muted" style="margin:12px 4px 0;text-align:center">Chạm vào trận để nhập điểm hoặc đổi đội.</div>
+    <div class="small muted" style="margin:12px 4px 0;text-align:center">Chạm vào trận để nhập điểm hoặc đổi đội.<br>Nhánh trên: bảng A và C. Nhánh dưới: bảng B và D. Hạng 3 tốt nhất B/D được tính là Nhì bảng C.</div>
     ${champBlock()}`;
 }
 
@@ -316,7 +316,7 @@ function viewBracketWide() {
     </div></div>
     <div class="card small muted" style="margin-top:12px">
       Chạm vào một trận để nhập điểm hoặc đổi đội. Vòng bảng chưa xong thì ghi vị trí (Nhất A, Nhì B…), xong thì hiện tên đội.
-      Nhất và Nhì cùng bảng ở hai nhánh khác nhau, chỉ có thể gặp lại ở Chung kết.
+      Nhánh trên: bảng A và C. Nhánh dưới: bảng B và D. Hạng 3 tốt nhất B/D được tính là Nhì bảng C.
     </div>
     ${thirdTieNote()}
     ${champ ? `<div class="card champ"><div class="trophy">🏆</div><div class="eyebrow">Nhà vô địch 2026</div>

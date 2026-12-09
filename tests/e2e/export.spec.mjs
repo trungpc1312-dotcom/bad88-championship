@@ -68,17 +68,17 @@ test('AC19: Copy kết quả đúng với dữ liệu (giải đã xong)', async
   const lines = (await page.evaluate(() => window.__copied)).split('\n');
   const L = (id) => label(s, id);
   expect(lines).toContain(`🏆 Vô địch: ${L('t07')}`);
-  expect(lines).toContain(`🥈 Á quân: ${L('t02')}`);
+  expect(lines).toContain(`🥈 Á quân: ${L('t06')}`);
   const i = lines.indexOf('VÒNG LOẠI TRỰC TIẾP');
   expect(i).toBeGreaterThan(0);
   expect(lines.slice(i + 1, i + 8)).toEqual([
     `Tứ kết 1: ${L('t01')} 15–21 ${L('t07')}`,
-    `Tứ kết 2: ${L('t13')} 21–12 ${L('t06')}`,
+    `Tứ kết 2: ${L('t10')} 21–12 ${L('t02')}`,
     `Tứ kết 3: ${L('t05')} 21–19 ${L('t14')}`,
-    `Tứ kết 4: ${L('t10')} 8–21 ${L('t02')}`,
-    `Bán kết 1: ${L('t07')} 21–18 ${L('t13')}`,
-    `Bán kết 2: ${L('t05')} 5–21 ${L('t02')}`,
-    `Chung kết: ${L('t07')} 21–17 ${L('t02')}`,
+    `Tứ kết 4: ${L('t13')} 8–21 ${L('t06')}`,
+    `Bán kết 1: ${L('t07')} 21–18 ${L('t10')}`,
+    `Bán kết 2: ${L('t05')} 5–21 ${L('t06')}`,
+    `Chung kết: ${L('t07')} 21–17 ${L('t06')}`,
   ]);
   for (const g of ['A', 'B', 'C', 'D']) {
     const n = GROUP_TEAMS[g].length;
@@ -143,12 +143,12 @@ test('AC19: file Excel (CSV) các trận đúng với dữ liệu', async ({ pag
   const L = (id) => label(s, id);
   expect(ko).toEqual([
     ['Tứ kết 1', '', L('t01'), '15', '21', L('t07'), ''],
-    ['Tứ kết 2', '', L('t13'), '21', '12', L('t06'), ''],
+    ['Tứ kết 2', '', L('t10'), '21', '12', L('t02'), ''],
     ['Tứ kết 3', '', L('t05'), '21', '19', L('t14'), ''],
-    ['Tứ kết 4', '', L('t10'), '8', '21', L('t02'), ''],
-    ['Bán kết 1', '', L('t07'), '21', '18', L('t13'), 'Hà'],
-    ['Bán kết 2', '', L('t05'), '5', '21', L('t02'), ''],
-    ['Chung kết', '', L('t07'), '21', '17', L('t02'), ''],
+    ['Tứ kết 4', '', L('t13'), '8', '21', L('t06'), ''],
+    ['Bán kết 1', '', L('t07'), '21', '18', L('t10'), 'Hà'],
+    ['Bán kết 2', '', L('t05'), '5', '21', L('t06'), ''],
+    ['Chung kết', '', L('t07'), '21', '17', L('t06'), ''],
   ]);
   expect(body.slice(29).map((r) => r[8])).toEqual(['', '', '', '', '', '', '']); // old one-score records: no sets
   // Seeded group scores are on 1 Jan 2026 from 07:00 UTC (14:00 in Vietnam; the hour depends on how many were seeded before); KO scores at 1–7 ms after the epoch
